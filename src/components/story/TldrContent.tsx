@@ -119,6 +119,14 @@ export default function TldrContent({ mobile = false }: { mobile?: boolean }) {
             paddingTop: STICKY_TOP_PAD,
             paddingBottom: '0.6rem',
             marginBottom: '1rem',
+            // Run the bar edge to edge (padding puts the content back on the
+            // column). iOS 26 Safari only fills the area behind the status bar
+            // with a pinned header's colour when the header spans the screen;
+            // a column-wide one lets the scrolled text show through up there.
+            marginLeft: 'calc(50% - 50vw)',
+            marginRight: 'calc(50% - 50vw)',
+            paddingLeft: 'calc(50vw - 50%)',
+            paddingRight: 'calc(50vw - 50%)',
             background: PAGE_BG,
             display: 'flex',
             alignItems: 'center',
