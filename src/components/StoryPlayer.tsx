@@ -14,7 +14,9 @@ import {
   PROJECT_CONTENT,
   firstProjectIndex,
   isExperienceStop,
+  isPlayStop,
   isProjectStop,
+  isSelfDrawnStop,
   landingFrames,
   stopIndexById,
   trainSequenceFrames,
@@ -28,6 +30,8 @@ import { NAV_DRAW_MS, NAV_GLIDE_MS } from '@/components/story/navTiming';
 import TldrOverlay from '@/components/story/TldrOverlay';
 import RevealFluid from '@/components/RevealFluid';
 import ExperienceSection from '@/components/experience/ExperienceSection';
+import PlaySection from '@/components/play/PlaySection';
+import { warmBrain } from '@/components/play/brain';
 import { usePiano } from '@/components/piano/PianoContext';
 import { MOBILE_QUERY } from '@/components/mobile/breakpoint';
 import { frameLoader } from '@/components/story/frameLoader';
@@ -83,6 +87,24 @@ export default function StoryPlayer() {
   const experienceIndex = stopIndexById('experience');
   const onExperience = introDone && !player.isTransitioning && isExperienceStop(player.currentStop);
   const goingToExperience = player.target === experienceIndex || player.currentStop === experienceIndex;
+  const onPlay = introDone && !player.isTransitioning && isPlayStop(player.currentStop);
+  const goingToPlay = isPlayStop(player.target) || isPlayStop(player.currentStop);
+  // Either end of the move has no drawing, so the frame fades away.
+  const hideDrawing = isSelfDrawnStop(player.target) || isSelfDrawnStop(player.currentStop);
+
+  // Build the play stop's brain in small slices once the intro is over, so its
+  // entrance never waits for it.
+  useEffect(() => {
+    if (!introDone) return undefined;
+    let stop = () => {};
+    const timer = window.setTimeout(() => {
+      stop = warmBrain();
+    }, 1500);
+    return () => {
+      window.clearTimeout(timer);
+      stop();
+    };
+  }, [introDone]);
 
   const cornerVisible = introDone && player.position !== 0;
   // Collapsing (going home), hold the social icons until the nav lines have
@@ -216,7 +238,7 @@ export default function StoryPlayer() {
         fetchPriority="high"
         alt="Hand-drawn animated scene"
         draggable={false}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', objectPosition: 'center', userSelect: 'none', mixBlendMode: useTrainBlend ? 'screen' : 'normal', opacity: goingToExperience ? 0 : 1, transition: goingToExperience ? 'opacity 600ms ease' : 'opacity 360ms ease', zIndex: 1 }}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', objectPosition: 'center', userSelect: 'none', mixBlendMode: useTrainBlend ? 'screen' : 'normal', opacity: hideDrawing ? 0 : 1, transition: hideDrawing ? 'opacity 600ms ease' : 'opacity 360ms ease', zIndex: 1 }}
       />
 
       {/* Soft edge fade so the train drawing blends into the page. Sized to the
@@ -525,11 +547,11 @@ export default function StoryPlayer() {
             transform: `translateX(${onProject ? '0px' : exitX})`,
             opacity: onProject ? 1 : 0,
             // Slide+fade out while leaving; snap back instantly on arrival so the
-            // article's own slide-in animation owns the entrance. Leaving for the
-            // experience section fades out slower (0.6s) so it's not abrupt.
+            // article's own slide-in animation owns the entrance. Leaving for a
+            // stop with no drawing fades out slower (0.6s) so it's not abrupt.
             transition: onProject
               ? 'opacity 300ms ease'
-              : goingToExperience
+              : hideDrawing
                 ? 'opacity 600ms ease, transform 600ms cubic-bezier(0.4, 0, 1, 1)'
                 : 'opacity 220ms ease, transform 300ms cubic-bezier(0.4, 0, 1, 1)',
             pointerEvents: onProject ? 'auto' : 'none',
@@ -695,6 +717,23 @@ export default function StoryPlayer() {
           }}
         >
           <ExperienceSection shown={onExperience} active={onExperience && !tldrOpen && !explainerOpen} />
+        </div>
+      ) : null}
+
+      {/* ===== play section ===== */}
+      {goingToPlay ? (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            opacity: onPlay ? 1 : 0,
+            // The arcs swell in on their own; only leaving needs a fade.
+            transition: onPlay ? 'none' : 'opacity 400ms ease',
+            pointerEvents: onPlay ? 'auto' : 'none',
+            zIndex: 4,
+          }}
+        >
+          <PlaySection shown={onPlay} active={onPlay && !tldrOpen && !explainerOpen} />
         </div>
       ) : null}
 

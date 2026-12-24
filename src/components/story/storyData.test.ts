@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   STOPS,
@@ -8,15 +9,16 @@ import {
   PROJECT_CONTENT,
   stopIndexById,
   isExperienceStop,
+  isPlayStop,
+  isSelfDrawnStop,
+  HOBBIES,
   chunkSegments,
 } from './storyData';
 import { isRebaseState } from './rebaseScene';
 
 describe('experience stop', () => {
-  it('is the last stop', () => {
-    const idx = stopIndexById('experience');
-    expect(idx).toBe(STOPS.length - 1);
-    expect(idx).toBeGreaterThan(0);
+  it('comes after the projects', () => {
+    expect(stopIndexById('experience')).toBe(stopIndexById('mango') + 1);
   });
 
   it('has no loop or still (text only)', () => {
@@ -29,13 +31,45 @@ describe('experience stop', () => {
   it('has an empty segment leading into it', () => {
     // SEGMENTS[i] connects STOPS[i] -> STOPS[i+1]; the leg into experience is empty.
     expect(SEGMENTS.length).toBe(STOPS.length - 1);
-    expect(SEGMENTS[SEGMENTS.length - 1]).toEqual([]);
+    expect(SEGMENTS[stopIndexById('experience') - 1]).toEqual([]);
   });
 
   it('isExperienceStop matches only the experience index', () => {
     STOPS.forEach((_, i) => {
       expect(isExperienceStop(i)).toBe(i === stopIndexById('experience'));
     });
+  });
+});
+
+describe('play stop', () => {
+  it('is the last stop and the last nav entry', () => {
+    expect(stopIndexById('play')).toBe(STOPS.length - 1);
+    expect(NAV[NAV.length - 1]).toEqual({ label: 'play', stopId: 'play' });
+  });
+
+  it('draws itself: no frames in or at rest', () => {
+    const stop = STOPS[stopIndexById('play')];
+    expect(stop.loop).toBeUndefined();
+    expect(stop.still).toBeUndefined();
+    expect(SEGMENTS[stopIndexById('play') - 1]).toEqual([]);
+  });
+
+  it('is told apart from experience, and both are self-drawn', () => {
+    STOPS.forEach((stop, i) => {
+      expect(isPlayStop(i)).toBe(stop.id === 'play');
+      expect(isSelfDrawnStop(i)).toBe(stop.id === 'play' || stop.id === 'experience');
+    });
+  });
+
+  it('gives every hobby some words, and every photo a file, alt text and caption', () => {
+    expect(new Set(HOBBIES.map((hobby) => hobby.key)).size).toBe(HOBBIES.length);
+    for (const { body, photo } of HOBBIES) {
+      expect(body.map((run) => run.text).join('').trim()).not.toBe('');
+      if (!photo) continue;
+      expect(existsSync(`public${photo.src}`), photo.src).toBe(true);
+      expect(photo.alt).toBeTruthy();
+      expect(photo.caption).toBeTruthy();
+    }
   });
 });
 

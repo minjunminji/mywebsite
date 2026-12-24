@@ -83,6 +83,8 @@ Hand-drawn animation personal website
 
 - experience
 
+- play
+
   
 
 ###  top-right button
@@ -439,6 +441,82 @@ here's me as a {software | product} engineer:
 - designed a standardized KMZ metadata specification adopted as the official municipal requirement across all deployment sites to ensure uniform geospatial data logging
 
 - synthesized complex hardware capabilities into a structured technical decision matrix, streamlining the procurement process across 200+ vendors
+
+  
+
+---
+
+  
+
+##  play
+
+  
+
+<!-- src/components/story/storyData.ts (HOBBIES). Names in **bold** are bold on the page. -->
+
+  
+
+###  piano
+
+  
+
+my favourite composer is **chopin**. some of my favourite works of his are **ballade 4**, **andante spianato et grande polonaise brillante**, and the **first piano concerto**. lately, i've been listening to **liszt's petrarch sonnet 104**!
+
+  
+
+caption: me performing chopin's piano concerto no. 1 with the VAMSO orchestra
+
+  
+
+###  cooking
+
+  
+
+i've always loved to cook all kinds of cuisines. in particular, i like making **french** and **japanese** food.
+
+  
+
+caption: beef bourguignon and focaccia
+
+  
+
+###  soccer
+
+  
+
+i've played club soccer from kindergarten to grade 12, and am the captain of **stiego FC**, UBC's 2x intramural soccer champions. i support **tottenham**, and my favourite player right now is **james maddison**.
+
+  
+
+caption: stiego FC winning back-to-back championships!
+
+  
+
+###  valorant
+
+  
+
+i peaked **immortal #4000 NA** in A26V3, and played **jett/clove** to get there. now i just play casually. [my tracker](https://tracker.gg/valorant/profile/riot/chuchubluu%23pika/overview?platform=pc&playlist=competitive&season=d816f426-48ea-f052-117f-9697a155b319)
+
+  
+
+###  music
+
+  
+
+i love all kinds of music. if i had to pick 5 artists, it'd be **fujii kaze**, **wave to earth**, **bruno mars**, **ILLIT**, and **YOASOBI**.
+
+  
+
+caption: me at the wave to earth concert in vancouver
+
+  
+
+###  back button
+
+  
+
+← back to the brain
 
   
 

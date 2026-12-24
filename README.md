@@ -16,7 +16,8 @@ This portfolio is one continuous hand-drawn world:
 - a landing + train sequence
 - an interactive About section with a cursor-based reveal effect
 - a Projects section whose illustrated scenes you move through
-- an Experience section as the final stop
+- an Experience section drawn as a transit line
+- a Play section as the final stop: hobbies as spots on a brain made of dots
 
 A persistent story nav — which doubles as a progress indicator — is the only way to move around: clicking a node plays the hand-drawn frame sequences forward or backward to transition between sections. There is no scrolling.
 
@@ -39,6 +40,7 @@ A persistent story nav — which doubles as a progress indicator — is the only
 - The story data model (stops, nav, content) lives in `src/components/story/storyData.ts`
 - WebGL reveal effect lives in `src/components/RevealFluid.tsx`
 - The WebGL2 SDF liquid cursor lives in `src/components/CustomCursor.tsx`
+- The dot brain lives in `src/components/play/` (`brain.ts` is the shape, `brainScene.ts` draws it)
 - App entry points are `app/page.tsx` and `app/layout.tsx`
 
 ## Performance Work

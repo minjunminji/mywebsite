@@ -45,7 +45,7 @@ export const projectStills = {
 export const ABOUT_REFERENCE_IMAGE = '/about_ref.webp';
 
 // --- Stops: the flat, ordered player timeline ---
-export type StopId = 'landing' | 'about' | 'thisWebsite' | 'rebase' | 'mango' | 'experience';
+export type StopId = 'landing' | 'about' | 'thisWebsite' | 'rebase' | 'mango' | 'experience' | 'play';
 
 export type Stop = {
   id: StopId;
@@ -53,6 +53,7 @@ export type Stop = {
   still?: string; // static rest frame (projects)
   isProject?: boolean;
   isExperience?: boolean;
+  isPlay?: boolean;
 };
 
 export const STOPS: readonly Stop[] = [
@@ -62,6 +63,7 @@ export const STOPS: readonly Stop[] = [
   { id: 'rebase', still: projectStills.rebase, isProject: true },
   { id: 'mango', still: projectStills.mango, isProject: true },
   { id: 'experience', isExperience: true },
+  { id: 'play', isPlay: true },
 ];
 
 // SEGMENTS[i] connects STOPS[i] -> STOPS[i+1]
@@ -71,6 +73,7 @@ export const SEGMENTS: readonly (readonly string[])[] = [
   turnstileFrames, // thisWebsite -> rebase
   turnstileFrames, // rebase -> mango
   [], // mango -> experience (generated morph, not frames)
+  [], // experience -> play (the brain has its own entrance)
 ];
 
 export const stopIndexById = (id: StopId): number => STOPS.findIndex((s) => s.id === id);
@@ -78,6 +81,9 @@ export const firstProjectIndex = STOPS.findIndex((s) => s.isProject);
 export const isProjectStop = (index: number): boolean => STOPS[index]?.isProject === true;
 export const isExperienceStop = (index: number): boolean =>
   STOPS[index]?.isExperience === true;
+export const isPlayStop = (index: number): boolean => STOPS[index]?.isPlay === true;
+/** Stops that draw themselves, with no hand-drawn frame behind them. */
+export const isSelfDrawnStop = (index: number): boolean => isExperienceStop(index) || isPlayStop(index);
 
 // --- Nav: the name (home/landing) + about + projects (expands into its 3 children) ---
 export type NavChild = { stopId: StopId; label: string };
@@ -96,6 +102,7 @@ export const NAV: readonly NavEntry[] = [
     ],
   },
   { label: 'experience', stopId: 'experience' },
+  { label: 'play', stopId: 'play' },
 ];
 
 // --- About text + timing (consumed by StoryPlayer) ---
@@ -367,6 +374,120 @@ export const EXPERIENCE: readonly ExperienceEntry[] = [
       'automated an eight-hour geospatial workflow in Python, bringing processing time down to under 30 seconds',
       'developed a standardized mapping format adopted across 250+ City of Vancouver surveillance deployment sites',
     ],
+  },
+];
+
+// --- Play content (the brain; see components/play) ---
+export type HobbyKey = 'piano' | 'cooking' | 'soccer' | 'valorant' | 'music';
+
+/** A run of text: `strong` for the names worth skimming to, `href` for a link. */
+export type HobbySegment = { text: string; strong?: boolean; href?: string };
+
+export type HobbyPhoto = { src: string; alt: string; caption: string; width: number; height: number };
+
+export type Hobby = {
+  key: HobbyKey;
+  body: readonly HobbySegment[];
+  photo?: HobbyPhoto;
+};
+
+/** In the order the brain shows them; each one's key is also its title. */
+export const HOBBIES: readonly Hobby[] = [
+  {
+    key: 'piano',
+    body: [
+      { text: 'my favourite composer is ' },
+      { text: 'chopin', strong: true },
+      { text: '. some of my favourite works of his are ' },
+      { text: 'ballade 4', strong: true },
+      { text: ', ' },
+      { text: 'andante spianato et grande polonaise brillante', strong: true },
+      { text: ', and the ' },
+      { text: 'first piano concerto', strong: true },
+      { text: ". lately, i've been listening to " },
+      { text: "liszt's petrarch sonnet 104", strong: true },
+      { text: '!' },
+    ],
+    photo: {
+      src: '/play/piano.webp',
+      alt: 'Ryan at a grand piano on stage, with the string section behind',
+      caption: "me performing chopin's piano concerto no. 1 with the VAMSO orchestra",
+      width: 1280,
+      height: 722,
+    },
+  },
+  {
+    key: 'cooking',
+    body: [
+      { text: "i've always loved to cook all kinds of cuisines. in particular, i like making " },
+      { text: 'french', strong: true },
+      { text: ' and ' },
+      { text: 'japanese', strong: true },
+      { text: ' food.' },
+    ],
+    photo: {
+      src: '/play/cooking.webp',
+      alt: 'Collage of making beef bourguignon: raw beef, carrots, the pan and the pot, the plated dish, and a sliced loaf',
+      caption: 'beef bourguignon and focaccia',
+      width: 1280,
+      height: 868,
+    },
+  },
+  {
+    key: 'soccer',
+    body: [
+      { text: "i've played club soccer from kindergarten to grade 12, and am the captain of " },
+      { text: 'stiego FC', strong: true },
+      { text: ", UBC's 2x intramural soccer champions. i support " },
+      { text: 'tottenham', strong: true },
+      { text: ', and my favourite player right now is ' },
+      { text: 'james maddison', strong: true },
+      { text: '.' },
+    ],
+    photo: {
+      src: '/play/soccer.webp',
+      alt: 'The seven players of Stiego FC in champion shirts, holding the trophy in front of a goal',
+      caption: 'stiego FC winning back-to-back championships!',
+      width: 1280,
+      height: 853,
+    },
+  },
+  {
+    key: 'valorant',
+    body: [
+      { text: 'i peaked ' },
+      { text: 'immortal #4000 NA', strong: true },
+      { text: ' in A26V3, and played ' },
+      { text: 'jett/clove', strong: true },
+      { text: ' to get there. now i just play casually. ' },
+      {
+        text: 'my tracker',
+        href: 'https://tracker.gg/valorant/profile/riot/chuchubluu%23pika/overview?platform=pc&playlist=competitive&season=d816f426-48ea-f052-117f-9697a155b319',
+      },
+    ],
+  },
+  {
+    key: 'music',
+    body: [
+      { text: "i love all kinds of music. if i had to pick 5 artists, it'd be " },
+      { text: 'fujii kaze', strong: true },
+      { text: ', ' },
+      { text: 'wave to earth', strong: true },
+      { text: ', ' },
+      { text: 'bruno mars', strong: true },
+      { text: ', ' },
+      { text: 'ILLIT', strong: true },
+      { text: ', and ' },
+      { text: 'YOASOBI', strong: true },
+      { text: '.' },
+    ],
+    photo: {
+      src: '/play/music.webp',
+      alt: 'A band holding hands and raising their arms on stage, seen from the crowd',
+      caption: 'me at the wave to earth concert in vancouver',
+      width: 1280,
+      height: 853,
+    },
   },
 ];
 
