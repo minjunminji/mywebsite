@@ -92,6 +92,35 @@ main {
   }
 }
 
+/* The play stop's video: click anywhere on it to play or pause. */
+.clip-toggle {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.clip-toggle svg {
+  overflow: visible;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.clip-toggle:hover svg,
+.clip-toggle:focus-visible svg,
+.clip-toggle[data-paused] svg {
+  opacity: 1;
+}
+
+.clip-toggle:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -10px;
+}
+
 @keyframes storyChildIn {
   from {
     opacity: 0;

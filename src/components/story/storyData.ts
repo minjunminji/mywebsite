@@ -401,10 +401,15 @@ export type HobbySegment = { text: string; strong?: boolean; href?: string };
 
 export type HobbyPhoto = { src: string; alt: string; caption: string; width: number; height: number };
 
+/** The poster is the video's first frame, so starting it doesn't jump. The label
+ *  is for screen readers only. */
+export type HobbyVideo = { src: string; poster: string; label: string; width: number; height: number };
+
 export type Hobby = {
   key: HobbyKey;
   body: readonly HobbySegment[];
   photo?: HobbyPhoto;
+  video?: HobbyVideo;
 };
 
 /** In the order the brain shows them; each one's key is also its title. */
@@ -481,6 +486,13 @@ export const HOBBIES: readonly Hobby[] = [
         href: 'https://tracker.gg/valorant/profile/riot/chuchubluu%23pika/overview?platform=pc&playlist=competitive&season=d816f426-48ea-f052-117f-9697a155b319',
       },
     ],
+    video: {
+      src: '/play/valorant.mp4',
+      poster: '/play/valorant.webp',
+      label: "Ryan's valorant clips",
+      width: 1280,
+      height: 720,
+    },
   },
   {
     key: 'music',

@@ -42,7 +42,10 @@ person: a brain made of dots, with a spot for each hobby.
   a hobby.
 - Reduced motion: no entrance, sway, spin or boil.
 - Mobile keeps showing the tldr page; this is desktop only.
-- Valorant has no picture yet. Adding a `photo` to it in `HOBBIES` is enough.
+- Valorant has a `video` instead of a photo. It loops muted, with a
+  speaker button and volume slider. Clicking it plays or pauses. It's a 720p H.264 file with the index up front, and each clip was
+  levelled to -18 LUFS on its own, since they varied by 15 dB. It buffers on
+  arrival, and `next.config.mjs` lets browsers cache it for a day.
 
 ## Code
 
@@ -50,4 +53,4 @@ person: a brain made of dots, with a spot for each hobby.
 - `play/brain.ts`: the shape and folds. `play/reveal.ts`: entrance timing.
   `play/spots.ts`: where hobbies sit, and their icons. All pure, with tests.
 - `play/brainScene.ts`: draws it all and handles dragging.
-- `play/PlaySection.tsx`, `play/SketchPhoto.tsx`: words, photos and input.
+- `play/PlaySection.tsx`, `play/SketchFrame.tsx`: words, photos, video and input.

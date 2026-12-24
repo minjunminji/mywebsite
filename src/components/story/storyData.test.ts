@@ -71,6 +71,16 @@ describe('play stop', () => {
       expect(photo.caption).toBeTruthy();
     }
   });
+
+  it('gives every hobby video a file, a poster and a label', () => {
+    const videos = HOBBIES.flatMap(({ video }) => video ?? []);
+    expect(videos.length).toBeGreaterThan(0);
+    for (const { src, poster, label } of videos) {
+      expect(existsSync(`public${src}`), src).toBe(true);
+      expect(existsSync(`public${poster}`), poster).toBe(true);
+      expect(label).toBeTruthy();
+    }
+  });
 });
 
 describe('experience content', () => {

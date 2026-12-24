@@ -1,14 +1,13 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { createPencilStroke } from '@/components/pencilStroke';
 import { clipPathFor, wobbleLoop } from '@/components/piano/sketchOutline';
 import { roundRectLoop } from '@/components/story/crumple';
-import type { HobbyPhoto } from '@/components/story/storyData';
 
 /*
- * SketchPhoto — a photo cut to a boiling pencil outline, the same line as the
- * project media's frame. Fills its parent's width at the photo's own shape.
+ * SketchFrame — a photo or video cut to a boiling pencil outline, the same line
+ * as the project media's frame. Fills its parent's width at the media's own shape.
  */
 
 const BOIL_MS = 125;
@@ -18,22 +17,29 @@ const LINE_WIDTH = 1.4;
 const RADIUS = 10;
 const PAD = 6;
 
-export default function SketchPhoto({ photo }: { photo: HobbyPhoto }) {
-  const imgRef = useRef<HTMLImageElement>(null);
+type Props = {
+  /** The media's own size, for its shape. */
+  width: number;
+  height: number;
+  children: ReactNode;
+};
+
+export default function SketchFrame({ width, height, children }: Props) {
+  const clipRef = useRef<HTMLDivElement>(null);
   const lineRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    const img = imgRef.current;
+    const clip = clipRef.current;
     const canvas = lineRef.current;
     const ctx = canvas?.getContext('2d');
-    if (!img || !canvas || !ctx) return undefined;
+    if (!clip || !canvas || !ctx) return undefined;
     const stroke = createPencilStroke(ctx);
     const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
     let seed = 0;
 
     const draw = () => {
-      const w = img.clientWidth;
-      const h = img.clientHeight;
+      const w = clip.clientWidth;
+      const h = clip.clientHeight;
       if (!w || !h) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const cw = Math.round((w + 2 * PAD) * dpr);
@@ -43,7 +49,7 @@ export default function SketchPhoto({ photo }: { photo: HobbyPhoto }) {
         canvas.height = ch;
       }
       const loop = wobbleLoop(roundRectLoop(w, h, RADIUS), seed, WOBBLE_AMP, WOBBLE_FINE_AMP);
-      img.style.clipPath = clipPathFor(loop, { x: 0, y: 0 });
+      clip.style.clipPath = clipPathFor(loop, { x: 0, y: 0 });
       ctx.setTransform(dpr, 0, 0, dpr, PAD * dpr, PAD * dpr);
       ctx.clearRect(-PAD, -PAD, w + 2 * PAD, h + 2 * PAD);
       stroke(loop, seed, LINE_WIDTH);
@@ -55,25 +61,19 @@ export default function SketchPhoto({ photo }: { photo: HobbyPhoto }) {
       draw();
     }, BOIL_MS);
     const ro = new ResizeObserver(draw);
-    ro.observe(img);
+    ro.observe(clip);
     draw();
     return () => {
       window.clearInterval(boil);
       ro.disconnect();
     };
-  }, [photo]);
+  }, []);
 
   return (
     <div style={{ position: 'relative' }}>
-      <img
-        ref={imgRef}
-        src={photo.src}
-        alt={photo.alt}
-        width={photo.width}
-        height={photo.height}
-        draggable={false}
-        style={{ display: 'block', width: '100%', height: 'auto', userSelect: 'none' }}
-      />
+      <div ref={clipRef} style={{ aspectRatio: `${width} / ${height}` }}>
+        {children}
+      </div>
       <canvas
         ref={lineRef}
         aria-hidden

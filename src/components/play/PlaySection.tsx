@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { HOBBIES, type Hobby } from '@/components/story/storyData';
+import PlayPauseGlyph from '@/components/PlayPauseGlyph';
+import ProjectVideo from '@/components/story/ProjectVideo';
+import { HOBBIES, type Hobby, type HobbyVideo } from '@/components/story/storyData';
 import { INK, INK_SOFT } from '@/theme';
 import { createBrainScene, type BrainScene } from './brainScene';
-import SketchPhoto from './SketchPhoto';
+import SketchFrame from './SketchFrame';
 import { SPOTS } from './spots';
 
 /*
@@ -18,6 +20,7 @@ import { SPOTS } from './spots';
 
 const FONT = 'var(--font-alte-haas-grotesk), Arial, sans-serif';
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+const VIDEOS = HOBBIES.flatMap(({ video }) => video ?? []);
 const SPOT_LIST = HOBBIES.map((hobby) => ({ ...SPOTS[hobby.key], name: hobby.key }));
 /** Where the words start, and the rule's overhang either side of the title. */
 const PANEL_LEFT = '54%';
@@ -27,6 +30,10 @@ const RULE_MIN = 170;
 /** The words wait for the brain to have mostly turned. */
 const RISE_START_MS = 380;
 const RISE_STEP_MS = 80;
+
+/** Media fills the column, but is never taller than this share of the page. */
+const mediaWidth = ({ width, height }: { width: number; height: number }) =>
+  `min(100%, ${((44 * width) / height).toFixed(1)}vh)`;
 
 const rise = (step: number): CSSProperties => ({ animationDelay: `${RISE_START_MS + step * RISE_STEP_MS}ms` });
 
@@ -142,10 +149,14 @@ export default function PlaySection({ shown, active }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, [active, open]);
 
-  // Fetch the photos while the brain is still arriving.
+  // Fetch the photos and posters while the brain is still arriving. The videos
+  // start buffering then too, from the hidden elements below.
   useEffect(() => {
     if (!shown) return;
-    for (const { photo } of HOBBIES) if (photo) new Image().src = photo.src;
+    for (const { photo, video } of HOBBIES) {
+      const src = photo?.src ?? video?.poster;
+      if (src) new Image().src = src;
+    }
   }, [shown]);
 
   const isOpen = open !== null;
@@ -231,8 +242,18 @@ export default function PlaySection({ shown, active }: Props) {
           zIndex: 2,
         }}
       >
-        {panel ? <HobbyPanel key={panel.opening} hobby={panel.hobby} panelRef={panelRef} titleRef={titleRef} /> : null}
+        {panel ? (
+          <HobbyPanel
+            key={panel.opening}
+            hobby={panel.hobby}
+            playing={active && isOpen}
+            panelRef={panelRef}
+            titleRef={titleRef}
+          />
+        ) : null}
       </div>
+
+      {shown ? VIDEOS.map(({ src }) => <video key={src} src={src} preload="auto" muted aria-hidden hidden />) : null}
 
       <button
         type="button"
@@ -265,13 +286,15 @@ export default function PlaySection({ shown, active }: Props) {
 
 type PanelProps = {
   hobby: Hobby;
+  /** False while it's closed or covered, so its video stops. */
+  playing: boolean;
   panelRef: React.RefObject<HTMLDivElement | null>;
   titleRef: React.RefObject<HTMLHeadingElement | null>;
 };
 
-/** One hobby's words and photo. Keyed by opening, so it rises in afresh each time. */
-function HobbyPanel({ hobby, panelRef, titleRef }: PanelProps) {
-  const { photo } = hobby;
+/** One hobby's words, and its photo or video. Keyed by opening, so it rises in afresh each time. */
+function HobbyPanel({ hobby, playing, panelRef, titleRef }: PanelProps) {
+  const { photo, video } = hobby;
   return (
     <div ref={panelRef} style={{ position: 'relative', width: '100%' }}>
       <h2
@@ -329,18 +352,126 @@ function HobbyPanel({ hobby, panelRef, titleRef }: PanelProps) {
           className="play-rise"
           style={{
             margin: '1.6rem 0 0',
-            // Never taller than this share of the page, whatever its shape.
-            width: `min(100%, ${((44 * photo.width) / photo.height).toFixed(1)}vh)`,
+            width: mediaWidth(photo),
             pointerEvents: 'auto',
             ...rise(2),
           }}
         >
-          <SketchPhoto photo={photo} />
+          <SketchFrame width={photo.width} height={photo.height}>
+            <img
+              src={photo.src}
+              alt={photo.alt}
+              draggable={false}
+              style={{ display: 'block', width: '100%', height: '100%', userSelect: 'none' }}
+            />
+          </SketchFrame>
           <figcaption style={{ marginTop: '0.75rem', fontSize: '0.9rem', lineHeight: 1.4, color: INK_SOFT }}>
             {photo.caption}
           </figcaption>
         </figure>
       ) : null}
+      {video ? <HobbyClip video={video} playing={playing} /> : null}
     </div>
+  );
+}
+
+/** A hobby's video. Clicking it plays or pauses. It loops muted until the visitor
+ *  asks for sound, by the speaker or the slider. Reduced motion: it starts paused. */
+function HobbyClip({ video, playing }: { video: HobbyVideo; playing: boolean }) {
+  const [paused, setPaused] = useState(() => window.matchMedia(REDUCED_MOTION_QUERY).matches);
+  const [muted, setMuted] = useState(true);
+  const [volume, setVolume] = useState(1);
+  const toggleSound = () => {
+    // Dragged to nothing, there'd be nothing to hear: come back at full.
+    if (muted && volume === 0) setVolume(1);
+    setMuted(!muted);
+  };
+  const slide = (next: number) => {
+    setVolume(next);
+    setMuted(next === 0);
+  };
+  return (
+    <div
+      className="play-rise"
+      style={{ margin: '1.6rem 0 0', width: mediaWidth(video), pointerEvents: 'auto', ...rise(2) }}
+    >
+      <SketchFrame width={video.width} height={video.height}>
+        <ProjectVideo
+          active={playing && !paused}
+          src={video.src}
+          poster={video.poster}
+          aria-label={video.label}
+          muted={muted}
+          volume={volume}
+          loop
+          playsInline
+          style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }}
+        />
+        {/* Covers the whole video. Its mark shows on hover, and while paused. */}
+        <button
+          type="button"
+          className="clip-toggle"
+          data-cursor-skip
+          data-paused={paused || undefined}
+          aria-label={paused ? 'play' : 'pause'}
+          onClick={() => setPaused(!paused)}
+        >
+          <svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true">
+            <PlayPauseGlyph playing={!paused} />
+          </svg>
+        </button>
+      </SketchFrame>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.55rem' }}>
+        <button
+          type="button"
+          onClick={toggleSound}
+          data-cursor-pad="0"
+          aria-label={muted ? 'unmute' : 'mute'}
+          style={{
+            display: 'flex',
+            padding: '0.2rem',
+            marginLeft: '-0.2rem',
+            border: 'none',
+            background: 'transparent',
+            color: 'inherit',
+            cursor: 'pointer',
+          }}
+        >
+          <SpeakerIcon level={muted ? 0 : volume} />
+        </button>
+        <input
+          type="range"
+          className="ex-range"
+          aria-label="volume"
+          min={0}
+          max={1}
+          step={0.01}
+          value={muted ? 0 : volume}
+          onChange={(e) => slide(Number(e.target.value))}
+          style={{ width: '6.5rem', margin: 0 }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** A speaker with a cross when silent, one wave when quiet and two when loud. */
+function SpeakerIcon({ level }: { level: number }) {
+  const waves = level > 0.5 ? 'M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.2a8.2 8.2 0 0 1 0 11.6' : 'M15.5 9a4.2 4.2 0 0 1 0 6';
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M11 5L6.5 9H3v6h3.5L11 19z" />
+      <path d={level === 0 ? 'M16 9.5l5 5M21 9.5l-5 5' : waves} />
+    </svg>
   );
 }

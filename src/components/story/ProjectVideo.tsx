@@ -4,10 +4,12 @@ import { useEffect, useRef, type VideoHTMLAttributes } from 'react';
 
 type Props = Omit<VideoHTMLAttributes<HTMLVideoElement>, 'autoPlay' | 'preload'> & {
   active: boolean;
+  /** 0 to 1. */
+  volume?: number;
 };
 
 /** CSS visibility alone doesn't stop media downloads or playback. */
-export default function ProjectVideo({ active, ...props }: Props) {
+export default function ProjectVideo({ active, volume = 1, ...props }: Props) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const video = ref.current;
@@ -23,5 +25,8 @@ export default function ProjectVideo({ active, ...props }: Props) {
       video.pause();
     };
   }, [active, props.src]);
+  useEffect(() => {
+    if (ref.current) ref.current.volume = volume;
+  }, [volume]);
   return <video {...props} ref={ref} preload="none" />;
 }

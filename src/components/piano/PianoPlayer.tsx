@@ -5,6 +5,7 @@ import { INK, PAPER } from '@/theme';
 import { clampToViewport, type Point } from './pianoGeometry';
 import { createPencilStroke } from '@/components/pencilStroke';
 import { clipPathFor, outlineSdf, traceLoop, wobbleLoop, type Pt } from './sketchOutline';
+import PlayPauseGlyph from '@/components/PlayPauseGlyph';
 import { useYouTubePlayer } from './useYouTubePlayer';
 
 /** The recording. Bare id only — a `list` param would queue unrelated videos. */
@@ -756,8 +757,6 @@ export default function PianoPlayer({
             }}
           >
             {collapsed && ready ? (
-              // Just the glyph, paper with an ink outline, so it holds up over
-              // both light and dark frames of the video.
               <svg
                 viewBox="0 0 24 24"
                 width={GLYPH}
@@ -773,16 +772,7 @@ export default function PianoPlayer({
                   pointerEvents: 'none',
                 }}
               >
-                <g fill={PAPER} stroke={INK} strokeWidth="2" strokeLinejoin="round">
-                  {playing ? (
-                    <>
-                      <rect x="5.5" y="4" width="4.5" height="16" rx="1.2" />
-                      <rect x="14" y="4" width="4.5" height="16" rx="1.2" />
-                    </>
-                  ) : (
-                    <path d="M7 4v16l13-8z" />
-                  )}
-                </g>
+                <PlayPauseGlyph playing={playing} fill={PAPER} />
               </svg>
             ) : null}
           </div>
