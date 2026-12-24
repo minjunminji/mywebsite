@@ -327,122 +327,25 @@ built in 12 hours with opencv, mediapipe holistic, python, and pyinput, this pro
 
 ##  experience
 
-  
+<!-- src/components/story/storyData.ts (EXPERIENCE), experience/ExperienceSection.tsx. Roles sit under the year they started, newest first. -->
 
-<!-- src/components/story/storyData.ts (EXPERIENCE), experience/ExperienceSection.tsx -->
+###  2027
 
-  
+- **tessera labs**, incoming product design intern
 
-###  headline
+###  2026
 
-  
+- **superpilot labs**, software engineering intern: building AI agents and infrastructure that turn creative briefs into custom e-commerce storefronts
 
-here's me as a {software | product} engineer:
+- **shopify**, software engineering intern: built AI-powered storefront creation and merchant onboarding experiences for the shopify admin mobile app
 
-  
+- **ubc sailbot**, software web lead: leading the design and development of a unified recruiting platform across three engineering teams
 
-(The visitor picks `software` or `product`, and the bullets below change to match. You can reword around the `{…}` slot or rename the two lenses.)
+###  2025
 
-  
+- **ubc sailbot**, software developer: built a real-time vessel tracking system, saving $25k annually in third-party service costs
 
-###  shopify
-
-  
-
--  **year:** 2026
-
--  **company:** shopify
-
--  **title:** software engineer intern
-
-  
-
-**software bullets**
-
-  
-
-- drove delivery of an AI storefront-generation experience across \textbf{17} merged PRs from prototype to release readiness, building the TypeScript and GraphQL generation flows, real-time server-driven progress, generated-theme navigation, and accessible cross-device UI
-
-- shipped merchant-facing changes in a large full-stack TypeScript/GraphQL web application, scoping a fix in a shared UI component to 1 of its 5 call sites to avoid regressions and correcting a responsive-breakpoint failure, each with new unit tests and reviewer instructions requiring no local setup
-- fixed an intermittent Skia/JSI crash caused by the canvas mounting mid-navigation while the JavaScript runtime was busy starting AI generation; rendered a static fallback through the transition and deferred the live canvas until interactions settled
-
-  
-
-**product bullets**
-
-  
-
-- redesigned the AI theme-generation experience, converting a blocking 2-minute synchronous wait into an asynchronous background workflow with real-time toast notifications on completion — keeping merchants unblocked throughout.
-
-- assumed full product ownership of the mobile experience, coordinating alignment across design, product, and engineering leadership to ship a multi-surface interface (including a custom Skia-based motion loader reused across full-screen and inline states) now rolling out as a core experiment on track to become the default mobile theme-generation flow.
-
-  
-
-###  ubc sailbot
-
-  
-
--  **year:** 2025-2026
-
--  **company:** ubc sailbot
-
--  **title:** software website lead
-
-  
-
-**software bullets**
-
-  
-
-- built an end-to-end AIS ship-tracking data pipeline using MongoDB, Redis caching, and webhooks, replacing a commercial vendor and saving $25k/year in subscription fees
-
-- engineered a real-time React telemetry dashboard that visualizes autonomous sailboat sensor data, designing the ingestion layer to consume streaming telemetry and store in MongoDB for low-latency frontend fetching
-
-  
-
-**product bullets**
-
-  
-
-- lead a cross-functional subteam of 7 full-stack developers and UI designers, managing deliverables and aligning technical roadmaps with the mechanical and electrical engineering subteams.
-
-- owning the product lifecycle for a new recruitment and hiring portal, gathering cross-subteam requirements to streamline the team's engineering onboarding and applicant tracking.
-
-  
-
-###  paladin technologies
-
-  
-
--  **year:** 2025
-
--  **company:** paladin technologies
-
--  **title:** systems engineering intern
-
-  
-
-**software bullets**
-
-  
-
-- built a parallelized Python (Pandas) ETL pipeline that automated a manual geospatial workflow, reducing processing time from 8 hours to under 30 seconds (>1,000× speedup) through optimized file I/O and vectorization
-
-- developed automated web scrapers to ingest, normalize, and schema-map unstructured vendor data from 200+ hardware platforms into a centralized database for technical evaluation
-
-  
-
-**product bullets**
-
-  
-
-- led technical requirements gathering with City of Vancouver IT and field engineering teams to scope a 250+ site city-wide surveillance upgrade
-
-- designed a standardized KMZ metadata specification adopted as the official municipal requirement across all deployment sites to ensure uniform geospatial data logging
-
-- synthesized complex hardware capabilities into a structured technical decision matrix, streamlining the procurement process across 200+ vendors
-
-  
+- **paladin technologies**, systems engineering intern: automated geospatial data processing for a citywide security infrastructure upgrade spanning 250+ sites
 
 ---
 

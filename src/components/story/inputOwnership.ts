@@ -1,6 +1,6 @@
-// Who a wheel or key event belongs to. The project reader and the experience
-// line both listen on the whole window while they're on screen, so they need
-// to leave alone the input that something else on the page should get.
+// Who a wheel or key event belongs to. The project reader listens on
+// the whole window while it's on screen, so it needs to leave alone the input
+// that something else on the page should get.
 
 /** True if `target` sits inside something else that can scroll vertically. */
 export function scrollsElsewhere(target: Element | null, stopAt: Element): boolean {
