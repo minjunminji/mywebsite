@@ -419,7 +419,7 @@ caption: me at the wave to earth concert in vancouver
 
   
 
-← back to the brain
+←
 
   
 

@@ -238,6 +238,7 @@ export default function PlaySection({ shown, active }: Props) {
         type="button"
         onClick={goBack}
         data-cursor-pad="-2"
+        aria-label="back to the brain"
         style={{
           position: 'absolute',
           left: '1.5rem',
@@ -256,7 +257,7 @@ export default function PlaySection({ shown, active }: Props) {
           zIndex: 2,
         }}
       >
-        ← back to the brain
+        ←
       </button>
     </section>
   );
