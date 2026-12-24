@@ -323,56 +323,59 @@ export const PROJECT_CONTENT: readonly ProjectContent[] = [
 ];
 
 // --- Experience content (text-only stop) ---
-export type ExperienceEntry = {
-  key: 'superpilot' | 'shopify' | 'sailbot' | 'paladin';
-  year: string; // anchor + ripple origin
+export type ExperienceRole = {
+  key: string;
   company: string;
   title: string;
-  bullets: readonly string[];
+  description?: string; // one line; left out until there's work to describe
 };
 
-export const EXPERIENCE: readonly ExperienceEntry[] = [
+/** Roles under the year they start, newest first. */
+export const EXPERIENCE: readonly { year: string; roles: readonly ExperienceRole[] }[] = [
   {
-    key: 'superpilot',
-    year: '2026-present',
-    company: 'superpilot',
-    title: 'software engineering intern',
-    bullets: [
-      'prototyped an AI agent that researches brands, builds landing pages, and reviews its own work across desktop and mobile',
-      'cut generation costs by 55% and roughly halved runtime through prompt optimization, caching, and model selection',
-      "evaluated the prototype against the existing generator to help shape the team's approach to page generation",
-    ],
+    year: '2027',
+    roles: [{ key: 'tessera', company: 'tessera labs', title: 'incoming product design intern' }],
   },
   {
-    key: 'shopify',
     year: '2026',
-    company: 'shopify',
-    title: 'software engineering intern',
-    bullets: [
-      'shipped mobile experiences that let merchants turn a description of their business into an AI-generated storefront',
-      'built custom Skia animations for iOS and Android, working with designers to refine motion, accessibility, and loading states',
-      'made the generation flow more reliable, fixing stale results, stuck progress, and an intermittent graphics crash',
+    roles: [
+      {
+        key: 'superpilot',
+        company: 'superpilot labs',
+        title: 'software engineering intern',
+        description: 'building AI agents and infrastructure that turn creative briefs into custom e-commerce storefronts',
+      },
+      {
+        key: 'shopify',
+        company: 'shopify',
+        title: 'software engineering intern',
+        description:
+          'built AI-powered storefront creation and merchant onboarding experiences for the shopify admin mobile app',
+      },
+      {
+        key: 'sailbot-lead',
+        company: 'ubc sailbot',
+        title: 'software web lead',
+        description: 'leading the design and development of a unified recruiting platform across three engineering teams',
+      },
     ],
   },
   {
-    key: 'sailbot',
-    year: '2025-2026',
-    company: 'ubc sailbot',
-    title: 'website team lead',
-    bullets: [
-      'lead seven developers and designers, translating team needs into scoped projects and coordinating implementation',
-      'identified a gap in recruiting and built a portal prototype with shared applications and team-specific review boards',
-      'built a ship-tracking pipeline for roughly 200 vessels, avoiding the need for a $25k/year external service',
-    ],
-  },
-  {
-    key: 'paladin',
     year: '2025',
-    company: 'paladin technologies',
-    title: 'systems engineering intern',
-    bullets: [
-      'automated an eight-hour geospatial workflow in Python, bringing processing time down to under 30 seconds',
-      'developed a standardized mapping format adopted across 250+ City of Vancouver surveillance deployment sites',
+    roles: [
+      {
+        key: 'sailbot-developer',
+        company: 'ubc sailbot',
+        title: 'software developer',
+        description: 'built a real-time vessel tracking system, saving $25k annually in third-party service costs',
+      },
+      {
+        key: 'paladin',
+        company: 'paladin technologies',
+        title: 'systems engineering intern',
+        description:
+          'automated geospatial data processing for a citywide security infrastructure upgrade spanning 250+ sites',
+      },
     ],
   },
 ];
@@ -536,7 +539,7 @@ export const TLDR_NAME = 'ryan kim';
 // it swaps to "on repeat this month: …" — see 2026-07-21-tldr-takeover-design.md.
 export const TLDR_BULLETS: readonly (readonly TldrSegment[])[] = [
   [{ text: 'vancouver, canada' }],
-  [{ text: 'SWE intern at Superpilot' }],
+  [{ text: 'SWE intern at Superpilot Labs' }],
   [
     {
       text:
@@ -601,7 +604,7 @@ export const MOBILE_TLDR_SECTIONS: readonly MobileTldrSection[] = [
     label: 'now',
     body: [
       {
-        text: 'SWE intern at Superpilot',
+        text: 'SWE intern at Superpilot Labs',
       },
     ],
   },

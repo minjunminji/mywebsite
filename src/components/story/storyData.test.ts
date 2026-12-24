@@ -74,14 +74,19 @@ describe('play stop', () => {
 });
 
 describe('experience content', () => {
-  it('leads with the current role, and every role has bullets', () => {
-    expect(EXPERIENCE.map((entry) => entry.key)).toEqual(['superpilot', 'shopify', 'sailbot', 'paladin']);
-    expect(EXPERIENCE[0].year).toBe('2026-present');
-    for (const entry of EXPERIENCE) {
-      expect(entry.year).toBeTruthy();
-      expect(entry.company).toBeTruthy();
-      expect(entry.title).toBeTruthy();
-      expect(entry.bullets.length).toBeGreaterThan(0);
+  it('groups roles by the year they start, newest first', () => {
+    expect(EXPERIENCE.map(({ year, roles }) => [year, roles.map((role) => role.key)])).toEqual([
+      ['2027', ['tessera']],
+      ['2026', ['superpilot', 'shopify', 'sailbot-lead']],
+      ['2025', ['sailbot-developer', 'paladin']],
+    ]);
+  });
+
+  it('gives every role a company and a title, and a description unless it is incoming', () => {
+    for (const role of EXPERIENCE.flatMap(({ roles }) => roles)) {
+      expect(role.company).toBeTruthy();
+      expect(role.title).toBeTruthy();
+      if (!role.title.startsWith('incoming')) expect(role.description, role.key).toBeTruthy();
     }
   });
 });
@@ -116,7 +121,7 @@ describe('mobile TLDR', () => {
     expect(copyByLabel.about).toBe(
       'computer engineering student at ubc building things that live between engineering and design',
     );
-    expect(copyByLabel.now).toBe('SWE intern at Superpilot');
+    expect(copyByLabel.now).toBe('SWE intern at Superpilot Labs');
     expect(copyByLabel['selected work']).toMatch(/^built rebase/);
     expect(copyByLabel.previously).toBe(
       'SWE intern at shopify, worked on mobile development for the merchant admin app',

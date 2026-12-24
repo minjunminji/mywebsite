@@ -716,7 +716,7 @@ export default function StoryPlayer() {
             zIndex: 4,
           }}
         >
-          <ExperienceSection shown={onExperience} active={onExperience && !tldrOpen && !explainerOpen} />
+          <ExperienceSection />
         </div>
       ) : null}
 

@@ -1,6 +1,6 @@
 // The living line's pencil stroke on a 2D canvas: white with speckled alpha so
 // it reads drawn rather than vector. Shared by the piano player's outline, the
-// project media frame and the experience line.
+// project media frame and the play photos.
 
 import type { Pt } from '@/components/piano/sketchOutline';
 import { INK } from '@/theme';
