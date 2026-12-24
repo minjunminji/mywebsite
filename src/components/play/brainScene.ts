@@ -456,7 +456,12 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
       const { style } = buttons[i];
       style.width = style.height = `${hit}px`;
       style.transform = `translate(${node.x - hit / 2}px, ${node.y - hit / 2}px)`;
-      style.visibility = node.vis > 0.35 ? 'visible' : 'hidden';
+      // A hidden button loses focus, so a focused one only turns see-through
+      // while it's round the back.
+      const seen = node.vis > 0.35;
+      style.visibility = seen || buttons[i] === document.activeElement ? 'visible' : 'hidden';
+      style.opacity = seen ? '1' : '0';
+      style.pointerEvents = seen ? '' : 'none';
       if (node.vis <= 0) return;
 
       const radius = spotRadius(node.grow) * node.vis;

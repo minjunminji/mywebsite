@@ -47,12 +47,14 @@ export default function PlaySection({ shown, active }: Props) {
   const sceneRef = useRef<BrainScene | null>(null);
 
   const [open, setOpen] = useState<number | null>(null);
-  // Outlives `open`, so the words stay put while they fade out.
-  const [panel, setPanel] = useState<Hobby | null>(null);
+  // Outlives `open`, so the words stay put while they fade out. Each opening
+  // gets its own number, so the same hobby rises in again when it's reopened.
+  const [panel, setPanel] = useState<{ hobby: Hobby; opening: number } | null>(null);
 
   const show = (index: number) => {
+    if (index === open) return;
     setOpen(index);
-    setPanel(HOBBIES[index]);
+    setPanel((prev) => ({ hobby: HOBBIES[index], opening: (prev?.opening ?? 0) + 1 }));
   };
   /** Back to the whole brain, keeping keyboard focus on the spot it came from. */
   const goBack = () => {
@@ -229,7 +231,7 @@ export default function PlaySection({ shown, active }: Props) {
           zIndex: 2,
         }}
       >
-        {panel ? <HobbyPanel key={panel.key} hobby={panel} panelRef={panelRef} titleRef={titleRef} /> : null}
+        {panel ? <HobbyPanel key={panel.opening} hobby={panel.hobby} panelRef={panelRef} titleRef={titleRef} /> : null}
       </div>
 
       <button
@@ -266,7 +268,7 @@ type PanelProps = {
   titleRef: React.RefObject<HTMLHeadingElement | null>;
 };
 
-/** One hobby's words and photo. Keyed by hobby, so each one rises in afresh. */
+/** One hobby's words and photo. Keyed by opening, so it rises in afresh each time. */
 function HobbyPanel({ hobby, panelRef, titleRef }: PanelProps) {
   const { photo } = hobby;
   return (
