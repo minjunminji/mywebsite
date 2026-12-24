@@ -45,7 +45,19 @@ export default function ExperienceSection() {
               {roles.map((role) => (
                 <li key={role.key}>
                   <h3 style={{ margin: 0, fontSize: 'clamp(1.1rem, 1.5vw, 1.4rem)', lineHeight: 1.2, fontWeight: 700 }}>
-                    {role.company}
+                    <a
+                      href={role.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        color: 'inherit',
+                        textDecoration: 'underline',
+                        textDecorationThickness: '1.5px',
+                        textUnderlineOffset: '0.18em',
+                      }}
+                    >
+                      {role.company}
+                    </a>
                     <span style={{ fontWeight: 400, color: INK_SOFT }}>, {role.title}</span>
                   </h3>
                   {role.description ? (

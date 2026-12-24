@@ -331,21 +331,21 @@ built in 12 hours with opencv, mediapipe holistic, python, and pyinput, this pro
 
 ###  2027
 
-- **tessera labs**, incoming product design intern
+- **[tessera labs](https://tesseralabs.ai/)**, incoming product design intern
 
 ###  2026
 
-- **superpilot labs**, software engineering intern: building AI agents and infrastructure that turn creative briefs into custom e-commerce storefronts
+- **[superpilot labs](https://www.superpilot.com/)**, software engineering intern: building AI agents and infrastructure that turn creative briefs into custom e-commerce storefronts
 
-- **shopify**, software engineering intern: built AI-powered storefront creation and merchant onboarding experiences for the shopify admin mobile app
+- **[shopify](https://www.shopify.com/)**, software engineering intern: built AI-powered storefront creation and merchant onboarding experiences for the shopify admin mobile app
 
-- **ubc sailbot**, software web lead: leading the design and development of a unified recruiting platform across three engineering teams
+- **[ubc sailbot](https://www.ubcsailbot.org/)**, software web lead: leading the design and development of a unified recruiting platform across three engineering teams
 
 ###  2025
 
-- **ubc sailbot**, software developer: built a real-time vessel tracking system, saving $25k annually in third-party service costs
+- **[ubc sailbot](https://www.ubcsailbot.org/)**, software developer: built a real-time vessel tracking system, saving $25k annually in third-party service costs
 
-- **paladin technologies**, systems engineering intern: automated geospatial data processing for a citywide security infrastructure upgrade spanning 250+ sites
+- **[paladin technologies](https://www.paladintechnologies.com/)**, systems engineering intern: automated geospatial data processing for a citywide security infrastructure upgrade spanning 250+ sites
 
 ---
 

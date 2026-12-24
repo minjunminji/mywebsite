@@ -82,9 +82,10 @@ describe('experience content', () => {
     ]);
   });
 
-  it('gives every role a company and a title, and a description unless it is incoming', () => {
+  it('gives every role a linked company and a title, and a description unless it is incoming', () => {
     for (const role of EXPERIENCE.flatMap(({ roles }) => roles)) {
       expect(role.company).toBeTruthy();
+      expect(role.href, role.key).toMatch(/^https:\/\//);
       expect(role.title).toBeTruthy();
       if (!role.title.startsWith('incoming')) expect(role.description, role.key).toBeTruthy();
     }

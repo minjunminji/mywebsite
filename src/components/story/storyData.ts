@@ -326,6 +326,7 @@ export const PROJECT_CONTENT: readonly ProjectContent[] = [
 export type ExperienceRole = {
   key: string;
   company: string;
+  href: string; // the company's site
   title: string;
   description?: string; // one line; left out until there's work to describe
 };
@@ -334,7 +335,14 @@ export type ExperienceRole = {
 export const EXPERIENCE: readonly { year: string; roles: readonly ExperienceRole[] }[] = [
   {
     year: '2027',
-    roles: [{ key: 'tessera', company: 'tessera labs', title: 'incoming product design intern' }],
+    roles: [
+      {
+        key: 'tessera',
+        company: 'tessera labs',
+        href: 'https://tesseralabs.ai/',
+        title: 'incoming product design intern',
+      },
+    ],
   },
   {
     year: '2026',
@@ -342,12 +350,14 @@ export const EXPERIENCE: readonly { year: string; roles: readonly ExperienceRole
       {
         key: 'superpilot',
         company: 'superpilot labs',
+        href: 'https://www.superpilot.com/',
         title: 'software engineering intern',
         description: 'building AI agents and infrastructure that turn creative briefs into custom e-commerce storefronts',
       },
       {
         key: 'shopify',
         company: 'shopify',
+        href: 'https://www.shopify.com/',
         title: 'software engineering intern',
         description:
           'built AI-powered storefront creation and merchant onboarding experiences for the shopify admin mobile app',
@@ -355,6 +365,7 @@ export const EXPERIENCE: readonly { year: string; roles: readonly ExperienceRole
       {
         key: 'sailbot-lead',
         company: 'ubc sailbot',
+        href: 'https://www.ubcsailbot.org/',
         title: 'software web lead',
         description: 'leading the design and development of a unified recruiting platform across three engineering teams',
       },
@@ -366,12 +377,14 @@ export const EXPERIENCE: readonly { year: string; roles: readonly ExperienceRole
       {
         key: 'sailbot-developer',
         company: 'ubc sailbot',
+        href: 'https://www.ubcsailbot.org/',
         title: 'software developer',
         description: 'built a real-time vessel tracking system, saving $25k annually in third-party service costs',
       },
       {
         key: 'paladin',
         company: 'paladin technologies',
+        href: 'https://www.paladintechnologies.com/',
         title: 'systems engineering intern',
         description:
           'automated geospatial data processing for a citywide security infrastructure upgrade spanning 250+ sites',
