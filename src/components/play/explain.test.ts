@@ -16,14 +16,15 @@ const PAGES = [
 ] as const;
 
 describe('explaining the brain', () => {
-  it('states the number of points it really has', () => {
-    const { text } = EXPLAIN_STEPS.find(({ key }) => key === 'dots')!;
-    expect(text).toContain(`${getBrain().count.toLocaleString('en-US')} tiny points`);
+  it('tells visitors how to switch from the points view to the dots', () => {
+    const { text, view } = EXPLAIN_STEPS.find(({ key }) => key === 'dots')!;
+    expect(view.look).toBe('points');
+    expect(text).toContain('switch between points and dots');
   });
 
   it('states the number of rounds the folds really take', () => {
     const { text } = EXPLAIN_STEPS.find(({ key }) => key === 'folds')!;
-    expect(text).toContain(`do that ${FOLD_ROUNDS} times`);
+    expect(text).toContain(`${FOLD_ROUNDS} times`);
   });
 
   it('keeps the brain on the page and off the words, however it sways or turns', () => {

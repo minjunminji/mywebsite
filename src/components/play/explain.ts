@@ -1,4 +1,4 @@
-// "how does the brain work?": the brain taken apart and put back together in
+// "how i made this brain": the brain taken apart and put back together in
 // four steps, on the page itself. This holds the words, and what the brain does
 // during each one; brainScene.ts does the drawing.
 
@@ -6,7 +6,7 @@ import { FOLD_ROUNDS } from './brain';
 import type { BrainPose } from './layouts';
 import { BASE_PITCH, BASE_YAW } from './spots';
 
-export const EXPLAIN_LINK = 'how does the brain work?';
+export const EXPLAIN_LINK = 'how i made this brain';
 export const EXPLAIN_SOURCE = 'https://github.com/minjunminji/mywebsite/blob/main/src/components/play/brain.ts';
 
 /** What's seen up close through the lens: points landing in the grid's squares, or just the dots. */
@@ -35,22 +35,22 @@ const beside = (yaw = BASE_YAW, pitch = BASE_PITCH): BrainPose => ({ x: 0.31, y:
 export const EXPLAIN_STEPS: readonly ExplainStep[] = [
   {
     key: 'blob',
-    text: "first of all, there's no 3d model here, it's all just math. every one of these squashed spheres is one formula, and another formula melts the big ones together wherever they touch. drag to put it together!",
+    text: "i built this brain entirely with math. it starts with a handful of squashed spheres, which i can blend together wherever they touch. drag the slider to put them together!",
     view: { pose: { ...beside(-0.8, 0.2), scale: 0.8 }, wrinkled: false, look: 'solid', turning: false, lens: null },
   },
   {
     key: 'folds',
-    text: "the wrinkles are probably the most important part, since without them it's kind of just a potato. every point on the surface starts as a random number. then it tries to match its close neighbours and be different from the ones a bit further out. do that 14 times and you get brain folds. drag to grow them!",
+    text: "without the wrinkles, it's kind of just a potato. to grow them, i start with a surface covered in random little bumps. each bump tries to become more like its immediate neighbours and less like the ones a little further away. repeat that 14 times and you get brain folds. try it!",
     view: { pose: beside(), wrinkled: true, look: 'solid', turning: false, lens: null },
   },
   {
     key: 'dots',
-    text: "now you have to get it onto the page. cover the whole brain in 125,000 tiny points, then split the page into little squares, and every point on the front of the brain lands in whichever square it's over. points facing the light are bright, and points down in a wrinkle are dark. the brighter a square is on average, the bigger its dot. the squares never move, only the points behind them do.",
+    text: "here's the fun part. the brain rotates, but the dots stay in place. imagine watching the brain turn behind a sheet of graph paper. each square gets one dot. the more light hitting the brain behind that square, the bigger the dot gets. switch between points and dots and watch what happens up close!",
     view: { pose: beside(), wrinkled: true, look: 'points', turning: true, lens: 'squares' },
   },
   {
     key: 'wobble',
-    text: "the last thing is the dots themselves. perfect circles looked way too clean, so every dot is a little bit off, and they get redrawn 8 times a second. that's what gets you the hand-drawn look.",
+    text: "perfect circles looked a little too clean for a hand-drawn website. so i made each dot slightly wonky and redraw it 8 times a second. look closely and you'll see them wiggle.",
     view: { pose: beside(), wrinkled: true, look: 'dots', turning: false, lens: 'dots' },
   },
 ];
