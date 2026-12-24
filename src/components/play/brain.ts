@@ -337,11 +337,17 @@ function work(ms: number): boolean {
   return false;
 }
 
-/** Builds the brain in the background in small slices, so arriving is instant. */
-export function warmBrain(): () => void {
+/** Warm in the background. When Play mounts, finish in short slices during
+ *  navigation, then signal readiness without blocking the first frame. */
+export function warmBrain(onReady?: () => void): () => void {
+  if (built) {
+    onReady?.();
+    return () => {};
+  }
   let timer = 0;
   const slice = () => {
-    if (!work(4)) timer = window.setTimeout(slice, 24);
+    if (work(onReady ? 5 : 3)) onReady?.();
+    else timer = window.setTimeout(slice, onReady ? 0 : 12);
   };
   timer = window.setTimeout(slice, 0);
   return () => window.clearTimeout(timer);

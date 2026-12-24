@@ -6,7 +6,7 @@ import ProjectVideo from '@/components/story/ProjectVideo';
 import { HOBBIES, type Hobby, type HobbyVideo } from '@/components/story/storyData';
 import { STORY_NAV_ID } from '@/components/story/StoryNav';
 import { INK, INK_SOFT } from '@/theme';
-import { FOLD_ROUNDS, clamp } from './brain';
+import { FOLD_ROUNDS, clamp, warmBrain } from './brain';
 import { createBrainScene, type BrainScene } from './brainScene';
 import BrainExplainer from './BrainExplainer';
 import { DRAG_TO, EXPLAIN_LINK, EXPLAIN_STEPS, dragOnReaching } from './explain';
@@ -73,6 +73,7 @@ type Props = {
 
 export default function PlaySection({ shown, active }: Props) {
   const sectionRef = useRef<HTMLElement>(null);
+  const dotsRef = useRef<HTMLCanvasElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);
   const spotRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -93,6 +94,7 @@ export default function PlaySection({ shown, active }: Props) {
   // Whether the points have landed on the grid, in the step about that.
   const [landed, setLanded] = useState(false);
   const [handDrawn, setHandDrawn] = useState(true);
+  const [ready, setReady] = useState(false);
   const [arrived, setArrived] = useState(false);
   const linkRef = useRef<HTMLButtonElement>(null);
   /** Set on closing the explanation, to focus the link once it's back. */
@@ -131,13 +133,15 @@ export default function PlaySection({ shown, active }: Props) {
 
   useEffect(() => {
     const section = sectionRef.current;
+    const dots = dotsRef.current;
     const canvas = canvasRef.current;
     const label = labelRef.current;
     const buttons = spotRefs.current.filter((el): el is HTMLButtonElement => el !== null);
-    if (!section || !canvas || !label || buttons.length !== SPOT_LIST.length) return undefined;
+    if (!section || !dots || !canvas || !label || buttons.length !== SPOT_LIST.length) return undefined;
     const reducedMq = window.matchMedia(REDUCED_MOTION_QUERY);
     const scene = createBrainScene({
       canvas,
+      dots,
       label,
       buttons,
       spots: SPOT_LIST,
@@ -146,11 +150,17 @@ export default function PlaySection({ shown, active }: Props) {
     });
     if (!scene) return undefined;
     sceneRef.current = scene;
+    const stopWarming = warmBrain(() => setReady(true));
+    reducedMq.addEventListener('change', scene.invalidate);
     const measure = () => scene.resize(section.clientWidth, section.clientHeight);
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(section);
+    window.addEventListener('resize', measure);
     return () => {
+      stopWarming();
+      reducedMq.removeEventListener('change', scene.invalidate);
+      window.removeEventListener('resize', measure);
       ro.disconnect();
       scene.destroy();
       sceneRef.current = null;
@@ -159,7 +169,7 @@ export default function PlaySection({ shown, active }: Props) {
 
   // Every arrival plays the entrance again, with nothing open.
   useEffect(() => {
-    if (!shown) return;
+    if (!shown || !ready) return;
     setOpen(null);
     setPanel(null);
     setStep(null);
@@ -170,12 +180,20 @@ export default function PlaySection({ shown, active }: Props) {
     sceneRef.current?.reveal();
     const id = window.setTimeout(() => setArrived(true), LINK_DELAY_MS);
     return () => window.clearTimeout(id);
-  }, [shown]);
+  }, [shown, ready]);
 
   // Rest while something covers the page. It keeps moving as the stop fades out.
   useEffect(() => {
-    if (shown) sceneRef.current?.setRunning(active);
-  }, [shown, active]);
+    if (!ready) return;
+    const scene = sceneRef.current;
+    if (shown) {
+      scene?.setRunning(active);
+      return;
+    }
+    // Long return journeys keep the transparent section mounted past the fade.
+    const id = window.setTimeout(() => scene?.setRunning(false), 400);
+    return () => window.clearTimeout(id);
+  }, [shown, active, ready]);
 
   useEffect(() => {
     sceneRef.current?.open(open);
@@ -302,6 +320,11 @@ export default function PlaySection({ shown, active }: Props) {
       }}
       style={{ position: 'absolute', inset: 0, overflow: 'hidden', fontFamily: FONT, color: INK }}
     >
+      <canvas
+        ref={dotsRef}
+        aria-hidden
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
+      />
       <canvas
         ref={canvasRef}
         aria-hidden
@@ -520,7 +543,7 @@ function HobbyPanel({ hobby, playing, titleRef }: PanelProps) {
             ...rise(2),
           }}
         >
-          <SketchFrame width={photo.width} height={photo.height}>
+          <SketchFrame active={playing} width={photo.width} height={photo.height}>
             <img
               src={photo.src}
               alt={photo.alt}
@@ -564,7 +587,7 @@ function HobbyClip({ video, playing, maxHeight }: { video: HobbyVideo; playing: 
       className="play-rise"
       style={{ margin: '1.6rem 0 0', width: mediaWidth(video, maxHeight), pointerEvents: 'auto', ...rise(2) }}
     >
-      <SketchFrame width={video.width} height={video.height}>
+      <SketchFrame active={playing} width={video.width} height={video.height}>
         <ProjectVideo
           active={playing && !paused}
           src={video.src}

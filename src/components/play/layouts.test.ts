@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { HOBBIES } from '../story/storyData';
 import { surfaceToward } from './brain';
+import { limitSpacing } from './gridQuality';
 import { LAYOUTS, brainUnit } from './layouts';
-import { ICON_RADIUS, SPOTS, SWAY_PITCH, SWAY_YAW_OPEN, facingYaw, spotPosition, spotVisibility } from './spots';
+import { ICON_RADIUS, SPACING, SPOTS, SWAY_PITCH, SWAY_YAW_OPEN, facingYaw, spotPosition, spotVisibility } from './spots';
 
 const PAGES = [
   [1024, 640],
@@ -29,14 +30,16 @@ describe('hobby layouts', () => {
           expect(spotVisibility(p, yaw, pitch), key).toBeGreaterThan(0.8);
           const [x, y] = spotPosition(p, yaw, pitch);
           for (const [w, h] of PAGES) {
-            const size = brainUnit(w, h) * brain.scale;
+            const unit = brainUnit(w, h);
+            const size = unit * brain.scale;
+            const radius = ICON_RADIUS * (limitSpacing(10, unit) / SPACING);
             const px = w * brain.x + size * x;
             const py = h * brain.y - size * (0.06 + y);
             const where = `${key} at ${w}x${h}`;
-            expect(px, where).toBeGreaterThan(ICON_RADIUS);
-            expect(px, where).toBeLessThan(w - ICON_RADIUS);
-            expect(py, where).toBeGreaterThan(ICON_RADIUS);
-            expect(py, where).toBeLessThan(h - ICON_RADIUS);
+            expect(px, where).toBeGreaterThan(radius);
+            expect(px, where).toBeLessThan(w - radius);
+            expect(py, where).toBeGreaterThan(radius);
+            expect(py, where).toBeLessThan(h - radius);
           }
         }
       }
