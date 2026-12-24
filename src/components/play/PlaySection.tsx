@@ -4,8 +4,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import PlayPauseGlyph from '@/components/PlayPauseGlyph';
 import ProjectVideo from '@/components/story/ProjectVideo';
 import { HOBBIES, type Hobby, type HobbyVideo } from '@/components/story/storyData';
+import { STORY_NAV_ID } from '@/components/story/StoryNav';
 import { INK, INK_SOFT } from '@/theme';
 import { createBrainScene, type BrainScene } from './brainScene';
+import { LAYOUTS, RULE_LEAD } from './layouts';
 import SketchFrame from './SketchFrame';
 import { SPOTS } from './spots';
 
@@ -13,27 +15,42 @@ import { SPOTS } from './spots';
  * PlaySection — the last stop: hobbies as spots on a brain made of dots.
  *
  * The brain bursts in on every arrival. Hovering a spot opens its icon and
- * draws a line to its name; clicking spins the brain round to it, slides it
- * left, and the same line becomes the rule under the hobby's title. The brain
- * itself is brainScene.ts; this holds the words, photos and input.
+ * draws a line to its name; clicking spins the brain round to it, moves it
+ * aside, and the same line becomes the rule under the hobby's title. Each hobby
+ * is laid out its own way (layouts.ts). The brain itself is brainScene.ts; this
+ * holds the words, photos and input.
  */
 
 const FONT = 'var(--font-alte-haas-grotesk), Arial, sans-serif';
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const VIDEOS = HOBBIES.flatMap(({ video }) => video ?? []);
-const SPOT_LIST = HOBBIES.map((hobby) => ({ ...SPOTS[hobby.key], name: hobby.key }));
-/** Where the words start, and the rule's overhang either side of the title. */
-const PANEL_LEFT = '54%';
-const RULE_LEAD = 16;
+const SPOT_LIST = HOBBIES.map((hobby) => ({
+  ...SPOTS[hobby.key],
+  name: hobby.key,
+  pose: LAYOUTS[hobby.key].brain,
+}));
+/** The rule's overhang past the title's far side, and its shortest length. */
 const RULE_TAIL = 24;
 const RULE_MIN = 170;
 /** The words wait for the brain to have mostly turned. */
 const RISE_START_MS = 380;
 const RISE_STEP_MS = 80;
 
-/** Media fills the column, but is never taller than this share of the page. */
-const mediaWidth = ({ width, height }: { width: number; height: number }) =>
-  `min(100%, ${((44 * width) / height).toFixed(1)}vh)`;
+/** Media fills the column, but is never taller than `maxHeight` vh. */
+const mediaWidth = ({ width, height }: { width: number; height: number }, maxHeight: number) =>
+  `min(100%, ${((maxHeight * width) / height).toFixed(1)}vh)`;
+
+/** Where an element sits in the section, leaving out transforms: the title is
+ *  still rising when it's measured. */
+function offsetIn(section: HTMLElement, el: HTMLElement) {
+  let x = 0;
+  let y = 0;
+  for (let node: Element | null = el; node instanceof HTMLElement && node !== section; node = node.offsetParent) {
+    x += node.offsetLeft;
+    y += node.offsetTop;
+  }
+  return { x, y };
+}
 
 const rise = (step: number): CSSProperties => ({ animationDelay: `${RISE_START_MS + step * RISE_STEP_MS}ms` });
 
@@ -49,7 +66,6 @@ export default function PlaySection({ shown, active }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);
   const spotRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const panelRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const sceneRef = useRef<BrainScene | null>(null);
 
@@ -114,22 +130,35 @@ export default function PlaySection({ shown, active }: Props) {
     sceneRef.current?.open(open);
   }, [open]);
 
-  // Tell the scene where the title's rule goes. Offsets, not client rects: the
-  // title is still rising when this runs.
+  // Tell the scene where the title's rule goes, and to keep off the nav, which
+  // the bigger brains reach behind.
   useLayoutEffect(() => {
     const section = sectionRef.current;
     if (!section || !panel) return undefined;
     const measure = () => {
-      const box = panelRef.current;
       const title = titleRef.current;
-      if (!box || !title) return;
-      const column = box.offsetParent instanceof HTMLElement ? box.offsetParent.offsetLeft : 0;
-      const x = column + box.offsetLeft + title.offsetLeft;
+      if (!title) return;
+      const { x, y } = offsetIn(section, title);
+      const length = Math.max(title.offsetWidth + RULE_TAIL, RULE_MIN);
+      const right = x + title.offsetWidth;
+      const fromLeft = LAYOUTS[panel.hobby.key].lineFrom === 'left';
       sceneRef.current?.setRule({
-        x0: x - RULE_LEAD,
-        x1: x + Math.max(title.offsetWidth + RULE_TAIL, RULE_MIN),
-        y: box.offsetTop + title.offsetTop + title.offsetHeight,
+        x0: fromLeft ? x - RULE_LEAD : right + RULE_LEAD,
+        x1: fromLeft ? x + length : right - length,
+        y: y + title.offsetHeight,
       });
+      const nav = document.getElementById(STORY_NAV_ID)?.getBoundingClientRect();
+      const page = section.getBoundingClientRect();
+      sceneRef.current?.setClearing(
+        nav
+          ? {
+              left: nav.left - page.left,
+              top: nav.top - page.top,
+              right: nav.right - page.left,
+              bottom: nav.bottom - page.top,
+            }
+          : null,
+      );
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -229,12 +258,7 @@ export default function PlaySection({ shown, active }: Props) {
         aria-live="polite"
         style={{
           position: 'absolute',
-          left: PANEL_LEFT,
-          top: 0,
-          width: 'min(40%, 35rem)',
-          height: '100%',
-          display: 'flex',
-          alignItems: 'center',
+          inset: 0,
           opacity: isOpen ? 1 : 0,
           visibility: isOpen ? 'visible' : 'hidden',
           transition: isOpen ? 'none' : 'opacity 160ms ease, visibility 0s 160ms',
@@ -247,7 +271,6 @@ export default function PlaySection({ shown, active }: Props) {
             key={panel.opening}
             hobby={panel.hobby}
             playing={active && isOpen}
-            panelRef={panelRef}
             titleRef={titleRef}
           />
         ) : null}
@@ -288,35 +311,39 @@ type PanelProps = {
   hobby: Hobby;
   /** False while it's closed or covered, so its video stops. */
   playing: boolean;
-  panelRef: React.RefObject<HTMLDivElement | null>;
   titleRef: React.RefObject<HTMLHeadingElement | null>;
 };
 
 /** One hobby's words, and its photo or video. Keyed by opening, so it rises in afresh each time. */
-function HobbyPanel({ hobby, playing, panelRef, titleRef }: PanelProps) {
+function HobbyPanel({ hobby, playing, titleRef }: PanelProps) {
   const { photo, video } = hobby;
-  return (
-    <div ref={panelRef} style={{ position: 'relative', width: '100%' }}>
-      <h2
-        ref={titleRef}
-        className="play-rise"
-        style={{
-          margin: 0,
-          width: 'max-content',
-          paddingBottom: '0.75rem',
-          fontSize: 'clamp(2rem, 3.2vw, 3rem)',
-          fontWeight: 700,
-          lineHeight: 1,
-          letterSpacing: '-0.01em',
-          ...rise(0),
-        }}
-      >
-        {hobby.key}
-      </h2>
+  const layout = LAYOUTS[hobby.key];
+  const title = (
+    <h2
+      ref={titleRef}
+      className="play-rise"
+      style={{
+        margin: 0,
+        width: 'max-content',
+        paddingBottom: '0.75rem',
+        fontSize: 'clamp(2rem, 3.2vw, 3rem)',
+        fontWeight: 700,
+        lineHeight: 1,
+        letterSpacing: '-0.01em',
+        ...(layout.title && { position: 'absolute', ...layout.title }),
+        ...rise(0),
+      }}
+    >
+      {hobby.key}
+    </h2>
+  );
+  const column = (
+    <div style={{ position: 'absolute', display: 'flex', flexDirection: 'column', ...layout.column }}>
+      {layout.title ? null : title}
       <p
         className="play-rise"
         style={{
-          margin: '1.4rem 0 0',
+          margin: layout.title ? 0 : '1.4rem 0 0',
           fontSize: 'clamp(1rem, 1.35vw, 1.25rem)',
           lineHeight: 1.5,
           textWrap: 'pretty',
@@ -352,7 +379,7 @@ function HobbyPanel({ hobby, playing, panelRef, titleRef }: PanelProps) {
           className="play-rise"
           style={{
             margin: '1.6rem 0 0',
-            width: mediaWidth(photo),
+            width: mediaWidth(photo, layout.mediaHeight),
             pointerEvents: 'auto',
             ...rise(2),
           }}
@@ -370,14 +397,20 @@ function HobbyPanel({ hobby, playing, panelRef, titleRef }: PanelProps) {
           </figcaption>
         </figure>
       ) : null}
-      {video ? <HobbyClip video={video} playing={playing} /> : null}
+      {video ? <HobbyClip video={video} playing={playing} maxHeight={layout.mediaHeight} /> : null}
     </div>
+  );
+  return (
+    <>
+      {layout.title ? title : null}
+      {column}
+    </>
   );
 }
 
 /** A hobby's video. Clicking it plays or pauses. It loops muted until the visitor
  *  asks for sound, by the speaker or the slider. Reduced motion: it starts paused. */
-function HobbyClip({ video, playing }: { video: HobbyVideo; playing: boolean }) {
+function HobbyClip({ video, playing, maxHeight }: { video: HobbyVideo; playing: boolean; maxHeight: number }) {
   const [paused, setPaused] = useState(() => window.matchMedia(REDUCED_MOTION_QUERY).matches);
   const [muted, setMuted] = useState(true);
   const [volume, setVolume] = useState(1);
@@ -393,7 +426,7 @@ function HobbyClip({ video, playing }: { video: HobbyVideo; playing: boolean }) 
   return (
     <div
       className="play-rise"
-      style={{ margin: '1.6rem 0 0', width: mediaWidth(video), pointerEvents: 'auto', ...rise(2) }}
+      style={{ margin: '1.6rem 0 0', width: mediaWidth(video, maxHeight), pointerEvents: 'auto', ...rise(2) }}
     >
       <SketchFrame width={video.width} height={video.height}>
         <ProjectVideo

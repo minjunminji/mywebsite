@@ -9,13 +9,25 @@
 import { INK } from '@/theme';
 import { clamp, getBrain, lerp, seededRandom, smoothstep, surfaceToward } from './brain';
 import { BIRTH, DEBRIS_S, HOLD, arcPose, arcSwell } from './reveal';
-import { BASE_PITCH, BASE_YAW, ICON_SIZE, SWAY_PITCH, SWAY_YAW, spotVisibility, type Spot } from './spots';
+import { brainUnit, type BrainPose } from './layouts';
+import {
+  BASE_PITCH,
+  BASE_YAW,
+  ICON_RADIUS,
+  ICON_SIZE,
+  SPACING,
+  SWAY_PITCH,
+  SWAY_YAW,
+  SWAY_YAW_OPEN,
+  facingYaw,
+  spotPosition,
+  spotVisibility,
+  type Spot,
+} from './spots';
 
 const TAU = Math.PI * 2;
 
 /* The look, as approved in docs/plans/2026-12-23-brain-prototype.html. */
-/** Between dot centres, px. */
-const SPACING = 8;
 const DOT_SIZE = 0.94;
 /** How much dots differ in size, in how far off round they are, and in place. */
 const UNEVEN = 0.16;
@@ -25,11 +37,9 @@ const FOLD_DEPTH = 0.9;
 const BOIL_FPS = 8;
 
 /* The view. */
-const SWAY_YAW_OPEN = 0.08;
-/** Where the brain's middle sits across the page, resting and beside a hobby. */
+/** Where the brain's middle rests on the page. Open hobbies each have a pose. */
 const CENTER_X = 0.5;
-const CENTER_X_OPEN = 0.265;
-const SCALE_OPEN = 1.12;
+const CENTER_Y = 0.5;
 const LIGHT = [-0.3, 0.56, 0.772] as const;
 
 const SHAPES = 24;
@@ -59,14 +69,17 @@ function settle(s: Spring, v = s.to) {
   s.speed = 0;
 }
 
-/** The line under the open hobby's title, in canvas px. */
+/** The line under the open hobby's title, in canvas px: from the bend at `x0`
+ *  to its far end at `x1`, which may be to the left. */
 export type Rule = { x0: number; x1: number; y: number };
+export type Box = { left: number; top: number; right: number; bottom: number };
 
 type Options = {
   canvas: HTMLCanvasElement;
   label: HTMLElement;
   buttons: readonly HTMLElement[];
-  spots: readonly (Spot & { name: string })[];
+  /** `pose` is where the brain goes when that spot is open. */
+  spots: readonly (Spot & { name: string; pose: BrainPose })[];
   reducedMotion: () => boolean;
   /** A click on the brain or the page around it, not a drag. */
   onBackdrop: () => void;
@@ -80,6 +93,9 @@ export type BrainScene = {
   /** Turns to a spot, or back to rest with null. */
   open: (index: number | null) => void;
   setRule: (rule: Rule) => void;
+  /** Keeps dots out of a box, so what's printed there can be read. */
+  setClearing: (box: Box | null) => void;
+  /** Opens a spot's icon, and names it unless a hobby is already open. */
   hover: (index: number) => void;
   unhover: (index: number) => void;
   destroy: () => void;
@@ -169,6 +185,7 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
   const yaw = spring(BASE_YAW, 17, 7.2);
   const pitch = spring(BASE_PITCH, 24, 8.6);
   const centerX = spring(CENTER_X, 26, 9);
+  const centerY = spring(CENTER_Y, 26, 9);
   const scale = spring(1, 26, 9);
   const birth = spring(0, 90, 14.5); // the brain's size as it bursts out
   let active = -1;
@@ -184,11 +201,12 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
   let dragPitch = 0;
   let drag: { x: number; y: number; yaw: number; pitch: number; moved: boolean } | null = null;
   let rule: Rule = { x0: 0, x1: 0, y: 0 };
+  let clearing: Box | null = null;
   let raf = 0;
   let running = false;
 
-  const brainSize = () => Math.min(W * 0.25, H * 0.44);
-  const spotRadius = (grow: number) => lerp(Math.max(SPACING * 2.7, brainSize() * 0.07), SPACING * 7.5, grow);
+  const brainSize = () => brainUnit(W, H);
+  const spotRadius = (grow: number) => lerp(Math.max(SPACING * 2.7, brainSize() * 0.07), ICON_RADIUS, grow);
 
   function reveal() {
     getBrain(); // if it isn't built yet, wait now rather than mid-burst
@@ -199,6 +217,7 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
     settle(yaw, BASE_YAW);
     settle(pitch, BASE_PITCH);
     settle(centerX, CENTER_X);
+    settle(centerY, CENTER_Y);
     settle(scale, 1);
     settle(birth, 0);
     birth.to = 1;
@@ -214,6 +233,7 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
     if (index === null) {
       if (active < 0) return;
       active = -1;
+      hovered = -1;
       // Unwind the way it came.
       let to = BASE_YAW;
       while (to < yaw.v - TAU) to += TAU;
@@ -221,19 +241,21 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
       yaw.to = to;
       pitch.to = BASE_PITCH;
       centerX.to = CENTER_X;
+      centerY.to = CENTER_Y;
       scale.to = 1;
       return;
     }
     if (index === active) return;
-    const p = nodes[index].p;
-    // Face the spot, but leave it right of centre, nearer its words, and take
-    // at least half a turn to get there.
-    let to = Math.atan2(-p[3], p[5]) + 0.42;
+    const { p, spot } = nodes[index];
+    // Turn the spot to the side its line leaves from, taking at least half a
+    // turn to get there.
+    let to = facingYaw(p) + spot.pose.yaw;
     while (to < yaw.v + Math.PI) to += TAU;
     yaw.to = to;
-    pitch.to = clamp(Math.atan2(p[4], Math.hypot(p[3], p[5])) * 0.7, -0.35, 0.6);
-    centerX.to = CENTER_X_OPEN;
-    scale.to = SCALE_OPEN;
+    pitch.to = spot.pose.pitch;
+    centerX.to = spot.pose.x;
+    centerY.to = spot.pose.y;
+    scale.to = spot.pose.scale;
     active = index;
     hovered = -1;
   }
@@ -257,7 +279,7 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
         const side = node.x < mx - size * 0.12 ? -1 : 1;
         if (label.textContent !== node.spot.name) label.textContent = node.spot.name;
         leader.elbowX = mx + side * Math.max(size * 0.66, Math.abs(node.x - mx) + 56);
-        leader.elbowY = Math.max(96, H * 0.5 - size * 0.9);
+        leader.elbowY = Math.max(96, H * centerY.v - size * 0.9);
         leader.endX = leader.elbowX + side * (label.offsetWidth + 20);
         const left = side > 0 ? leader.elbowX + 8 : leader.endX + 12;
         label.style.transform = `translate(${left}px, ${leader.elbowY - 34}px)`;
@@ -314,7 +336,7 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
   function drawReveal() {
     const size = brainSize();
     const x0 = W * CENTER_X;
-    const y0 = H * 0.5;
+    const y0 = H * CENTER_Y;
     if (revealT < BIRTH) {
       const { spread, height, hit } = arcPose(revealT);
       if (hit < 1) {
@@ -367,7 +389,7 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
           birth.speed = 7;
         }
       }
-      for (const s of [yaw, pitch, centerX, scale, birth]) {
+      for (const s of [yaw, pitch, centerX, centerY, scale, birth]) {
         if (reduced) settle(s);
         else stepSpring(s, dt);
       }
@@ -382,7 +404,7 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
     const sb = Math.sin(b);
     const size = brainSize() * scale.v * birth.v;
     const mx = W * centerX.v;
-    const my = H * 0.5 - size * 0.06;
+    const my = H * centerY.v - size * 0.06;
     const n = cols * rows;
 
     // 1. Read the brain onto the grid: the front-most points over each dot.
@@ -445,11 +467,12 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
     // 2. The spots: a clear ring, then a pulsing patch that opens into its icon.
     nodes.forEach((node, i) => {
       const { p } = node;
-      const z1 = -sa * p[0] + ca * p[2];
-      node.x = mx + size * (ca * p[0] + sa * p[2]);
-      node.y = my - size * (cb * p[1] - sb * z1);
+      const [px, py] = spotPosition(p, a, b);
+      node.x = mx + size * px;
+      node.y = my - size * py;
       node.vis = born ? spotVisibility(p, a, b) * smoothstep(0.65, 1, age - i * 0.09) : 0;
-      const opened = i === hovered || (i === active && Math.abs(yaw.to - yaw.v) < 1.2);
+      // With a hobby open, icons wait for the spin, so none flash as they pass the pointer.
+      const opened = active < 0 ? i === hovered : (i === hovered || i === active) && Math.abs(yaw.to - yaw.v) < 1.2;
       node.grow += ((opened ? 1 : 0) - node.grow) * (reduced ? 1 : Math.min(1, dt * 11));
 
       const hit = Math.max(44, spotRadius(node.grow) * 2 + 8);
@@ -490,6 +513,22 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
       for (let r = Math.max(0, r0 - 1); r <= Math.min(rows - 1, r0 + 1); r++) {
         for (let c = Math.max(0, c0 - 1); c <= Math.min(cols - 1, c0 + 1); c++) {
           if (Math.hypot((c + 0.5) * SPACING - x, (r + 0.5) * SPACING - y) < SPACING * 0.95) target[r * cols + c] = 0;
+        }
+      }
+    }
+
+    // The same for the boxed-off part of the page, fading out over a few dots.
+    if (clearing) {
+      const edge = SPACING * 3;
+      const r1 = Math.min(rows - 1, Math.floor((clearing.bottom + edge) / SPACING));
+      const c1 = Math.min(cols - 1, Math.floor((clearing.right + edge) / SPACING));
+      for (let r = Math.max(0, Math.floor((clearing.top - edge) / SPACING)); r <= r1; r++) {
+        for (let c = Math.max(0, Math.floor((clearing.left - edge) / SPACING)); c <= c1; c++) {
+          const x = (c + 0.5) * SPACING;
+          const y = (r + 0.5) * SPACING;
+          const dx = Math.max(clearing.left - x, x - clearing.right, 0);
+          const dy = Math.max(clearing.top - y, y - clearing.bottom, 0);
+          target[r * cols + c] *= smoothstep(SPACING, edge, Math.hypot(dx, dy));
         }
       }
     }
@@ -568,8 +607,11 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
     setRule(next) {
       rule = next;
     },
+    setClearing(next) {
+      clearing = next;
+    },
     hover(index) {
-      if (active < 0 && !drag) hovered = index;
+      if (index !== active && !drag) hovered = index;
     },
     unhover(index) {
       if (hovered === index) hovered = -1;

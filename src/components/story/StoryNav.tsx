@@ -34,6 +34,9 @@ export const DOCKED_CENTER_Y = `calc(${DOCK_INSET} + (${DOCKED_FONT_SIZE} + 0.2r
 const REVEAL_DELAY_MS = 750;
 const REVEAL_DURATION_MS = 800;
 
+/** For finding the bar on the page, to keep things from drawing behind it. */
+export const STORY_NAV_ID = 'story-nav';
+
 type StoryNavProps = {
   position: number; // dock position (top/size); holds until arrival when going back
   expandPosition: number; // expansion position (projects sub-nodes); follows target
@@ -324,6 +327,7 @@ export default function StoryNav({
 
   return (
     <nav
+      id={STORY_NAV_ID}
       aria-label="Story navigation"
       style={{
         position: 'fixed',

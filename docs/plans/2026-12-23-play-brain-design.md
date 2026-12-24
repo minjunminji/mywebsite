@@ -18,10 +18,12 @@ person: a brain made of dots, with a spot for each hobby.
   never moves; the brain turns behind it and the dots swell and shrink.
 - **Entrance:** two arcs fade in, lean out briefly, smash into a singularity,
   and the brain is born out of it. The collision should feel instant.
-- **Hover** opens the spot's icon and draws a line to its name. No ripple.
-- **Click** spins the brain and slides it left, with the words and photo on the
-  right. The photo just fades in; dots don't turn into it.
-- **No toys.** Every hobby shares one layout.
+- **Hover** opens the spot's icon and draws a line to its name. No ripple. With
+  a hobby open, the other spots still open their icons, but without the name.
+- **Click** spins the brain and moves it aside, with the words and photo around
+  it. The photo just fades in; dots don't turn into it.
+- **No toys.** Each hobby has its own layout: four from Ryan's sketches, and
+  valorant keeps the first one (brain left, everything else right).
 - **Captions** in Alte Haas, slightly grey.
 - The prototype's slider settings are kept as they were.
 
@@ -51,6 +53,7 @@ person: a brain made of dots, with a spot for each hobby.
 
 - `story/storyData.ts`: the stop, nav entry and `HOBBIES` (words and photos).
 - `play/brain.ts`: the shape and folds. `play/reveal.ts`: entrance timing.
-  `play/spots.ts`: where hobbies sit, and their icons. All pure, with tests.
+  `play/spots.ts`: where hobbies sit, and their icons. `play/layouts.ts`: how
+  each open hobby is arranged. All pure, with tests.
 - `play/brainScene.ts`: draws it all and handles dragging.
 - `play/PlaySection.tsx`, `play/SketchFrame.tsx`: words, photos, video and input.

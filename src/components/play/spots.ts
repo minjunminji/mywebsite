@@ -8,6 +8,8 @@ export const BASE_YAW = -1.2;
 export const BASE_PITCH = 0.17;
 export const SWAY_YAW = 0.42;
 export const SWAY_PITCH = 0.06;
+/** It sways less beside an open hobby. */
+export const SWAY_YAW_OPEN = 0.08;
 
 /** How much of a spot can be seen at a given turn: 0 round the side, 1 in full view. */
 export function spotVisibility(p: SurfacePoint, yaw: number, pitch: number) {
@@ -15,8 +17,20 @@ export function spotVisibility(p: SurfacePoint, yaw: number, pitch: number) {
   return smoothstep(0.05, 0.35, toward);
 }
 
-/** Icons are this many dots across and down. */
+/** Where a spot lands at a given turn, in brain units right of and above the middle. */
+export function spotPosition(p: SurfacePoint, yaw: number, pitch: number): [number, number] {
+  const z = -Math.sin(yaw) * p[0] + Math.cos(yaw) * p[2];
+  return [Math.cos(yaw) * p[0] + Math.sin(yaw) * p[2], Math.cos(pitch) * p[1] - Math.sin(pitch) * z];
+}
+
+/** The turn that points a spot straight at the visitor. */
+export const facingYaw = (p: SurfacePoint) => Math.atan2(-p[3], p[5]);
+
+/** Between dot centres on the page's grid, px. */
+export const SPACING = 8;
+/** Icons are this many dots across and down, in a patch this many px in radius. */
 export const ICON_SIZE = 11;
+export const ICON_RADIUS = SPACING * 7.5;
 
 export type Spot = {
   /** A point near the surface (see brain.ts for the axes). All sit on the side
