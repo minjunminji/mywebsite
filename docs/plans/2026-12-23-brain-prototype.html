@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Throwaway prototype: a brain made of dots on a fixed grid, one node per hobby.
+     The grid never moves. The brain turns behind it and each dot swells or
+     shrinks with whatever part of the brain it is over.
+     Open from a repo checkout so the ../../ font paths resolve. -->
+<title>Dot Brain</title>
+<!-- the site already ships Caveat; the prototype borrows it from Google -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Inconsolata&display=swap">
+<style>
+@font-face { font-family: 'Alte Haas Grotesk'; src: url('../../AlteHaasGroteskRegular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Alte Haas Grotesk'; src: url('../../AlteHaasGroteskBold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+:root {
+  --paper: #0041ba;
+  --ink: #ffffff;
+  --ink-soft: rgba(255, 255, 255, 0.78);
+  --line: rgba(255, 255, 255, 0.28);
+  --font: "Alte Haas Grotesk", "Helvetica Neue", Arial, sans-serif;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font-family: var(--font); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px dashed var(--ink); outline-offset: 3px; }
+
+.stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+#dots { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+#dots.dragging { cursor: grabbing; }
+
+.nav { position: absolute; top: 24px; left: 24px; display: flex; align-items: center; gap: 12px; font-size: 16px; z-index: 6; pointer-events: none; }
+.nav i { width: 22px; height: 1px; background: var(--ink); }
+.nav .ring { border: 1.5px solid var(--ink); border-radius: 999px; padding: 1px 8px; }
+.tldr { position: absolute; top: 24px; right: 24px; font-size: 16px; z-index: 6; }
+
+.node { position: absolute; left: 0; top: 0; border-radius: 50%; z-index: 3; }
+.label { position: absolute; left: 0; top: 0; z-index: 4; font-size: 24px; font-weight: 700; line-height: 1; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 120ms ease; }
+.label.on { opacity: 1; transition: opacity 180ms ease 140ms; }
+
+.detail { position: absolute; z-index: 4; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 160ms ease, visibility 0s 160ms; }
+.detail.on { opacity: 1; visibility: visible; pointer-events: auto; transition: none; }
+.detail.on > * { animation: rise 460ms cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.detail h2 { margin: 0; width: max-content; font-size: clamp(32px, 3.2vw, 48px); line-height: 1; letter-spacing: -0.01em; padding-bottom: 12px; --d: 380ms; }
+/* Regular for the sentence, bold for the names in it, so it can be skimmed. */
+.detail .body { margin: 22px 0 0; font-size: clamp(16px, 1.35vw, 20px); line-height: 1.5; text-wrap: pretty; --d: 460ms; }
+.detail .body a { color: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+.detail .body a:hover { text-decoration-thickness: 3px; }
+.detail .pic { margin-top: 26px; position: relative; --d: 540ms; }
+.detail .pic canvas { position: absolute; left: -8px; top: -8px; width: calc(100% + 16px); height: calc(100% + 16px); }
+.detail .caption { margin: 12px 0 0; --d: 620ms; font: 600 clamp(20px, 1.6vw, 24px)/1.15 Caveat, "Bradley Hand", "Segoe Print", cursive; text-wrap: balance; }
+.detail .caption.mono { font: 400 14px/1.4 Inconsolata, ui-monospace, Menlo, monospace; color: var(--ink-soft); }
+.detail [hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .detail.on > * { animation: none; } }
+.back { position: absolute; left: 24px; bottom: 20px; z-index: 5; font-size: 16px; opacity: 0; visibility: hidden; transition: opacity 200ms ease; }
+.back.on { opacity: 1; visibility: visible; }
+
+.bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 12px 24px; border-top: 1px solid var(--line); background: #00379e; font-size: 13px; z-index: 10; }
+.bar label { display: grid; gap: 4px; width: 116px; white-space: nowrap; }
+.bar label span { display: flex; justify-content: space-between; }
+.bar output { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.bar input[type=range] { width: 100%; margin: 0; accent-color: #fff; }
+.bar label.check { display: flex; width: auto; align-items: center; gap: 6px; }
+.bar input[type=checkbox] { accent-color: #fff; margin: 0; }
+.bar button { border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; white-space: nowrap; }
+.bar button:hover { border-color: #fff; }
+.bar.hidden { display: none; }
+</style>
+
+<div class="stage" id="stage">
+  <canvas id="dots" aria-hidden="true"></canvas>
+  <nav class="nav" aria-label="Story navigation (static in this prototype)">
+    <b>ryan kim</b><i></i><span>about</span><i></i><span>projects</span><i></i><span>experience</span><i></i><span class="ring">play</span>
+  </nav>
+  <div class="tldr">tldr</div>
+  <div id="nodes"></div>
+  <div class="label" id="label" aria-hidden="true"></div>
+  <section class="detail" id="detail" aria-live="polite">
+    <h2 id="d-title"></h2>
+    <p class="body" id="d-body"></p>
+    <div class="pic" id="d-pic"><canvas id="d-canvas" role="img"></canvas></div>
+    <p class="caption" id="d-caption"></p>
+  </section>
+  <button class="back" id="back" type="button">← back to the brain</button>
+</div>
+<div class="bar" id="bar" role="group" aria-label="Prototype controls"></div>
+
+<script>
+(() => {
+'use strict';
+const $ = (id) => document.getElementById(id);
+const TAU = Math.PI * 2;
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+const rng = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const hash = (a, b, c) => { let h = Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(c, 2147483647 ^ 0x5bd1e995); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ================= settings =================
+const DEFAULTS = { spacing: 8, size: 0.94, uneven: 0.16, wobble: 0.14, drift: 0.07, folds: 0.9, foldSize: 0.2, speed: 1, reveal: 1, icons: false, hand: true };
+const S = { ...DEFAULTS };
+const SLIDERS = [
+  ['spacing', 'spacing', 5, 14, 0.5],
+  ['size', 'dot size', 0.5, 1.3, 0.02],
+  ['uneven', 'uneven sizes', 0, 0.6, 0.02],
+  ['wobble', 'wobbly shapes', 0, 0.45, 0.01],
+  ['drift', 'off the grid', 0, 0.4, 0.01],
+  ['folds', 'fold depth', 0, 1, 0.02],
+  ['foldSize', 'fold size', 0.13, 0.34, 0.01],
+  ['speed', 'turning speed', 0, 3, 0.1],
+  ['reveal', 'reveal speed', 0.3, 1.8, 0.05],
+];
+
+// ================= hobbies =================
+// body: **bold** and [links](url). photo: file, width, height, what it shows.
+// at: a point near the surface, in brain space (x right, y up, z front).
+const HOBBIES = [
+  { name: 'piano', at: [0.42, 0.42, 0.62],
+    body: "my favourite composer is **chopin**. some of my favourite works of his are **ballade 4**, **andante spianato et grande polonaise brillante**, and the **first piano concerto**. lately, i've been listening to **liszt's petrarch sonnet 104**!",
+    photo: { src: '../../public/play/piano.webp', w: 1280, h: 722, alt: "Ryan at a grand piano on stage, with the string section behind" }, caption: "me performing chopin's piano concerto no. 1 with the VAMSO orchestra",
+    icon: ['##...#...##', '##...#...##', '##...#...##', '##...#...##', '##...#...##', '##...#...##', '###.###.###', '###.###.###', '###.###.###', '###.###.###', '###.###.###'] },
+  { name: 'cooking', at: [0.72, -0.34, 0.3],
+    body: "i've always loved to cook all kinds of cuisines. in particular, i like making **french** and **japanese** food.",
+    photo: { src: '../../public/play/cooking.webp', w: 1280, h: 868, alt: "Collage of making beef bourguignon: raw beef, carrots, the pan and the pot, the plated dish, and a sliced loaf" }, caption: "beef bourguignon and focaccia",
+    icon: ['...#...#...', '..#...#....', '...#...#...', '...........', '###########', '.#########.', '.#########.', '.#########.', '.#########.', '..#######..', '...........'] },
+  { name: 'soccer', at: [0.42, 0.5, -0.38],
+    body: "i've played club soccer from kindergarten to grade 12, and am the captain of **stiego FC**, UBC's 2x intramural soccer champions. i support **tottenham**, and my favourite player right now is **james maddison**.",
+    photo: { src: '../../public/play/soccer.webp', w: 1280, h: 853, alt: "The seven players of Stiego FC in champion shirts, holding the trophy in front of a goal" }, caption: "stiego FC winning back-to-back championships!",
+    icon: ['...#####...', '.##.....##.', '.#...#...#.', '#...###...#', '#..#####..#', '#..#####..#', '#...###...#', '#.........#', '.#.#...#.#.', '.##.....##.', '...#####...'] },
+  { name: 'valorant', at: [0.63, 0.04, -0.58],
+    body: "i peaked **immortal #4000 NA** in A26V3, and played **jett/clove** to get there. now i just play casually. [my tracker](https://tracker.gg/valorant/profile/riot/chuchubluu%23pika/overview?platform=pc&playlist=competitive&season=d816f426-48ea-f052-117f-9697a155b319)",
+    icon: ['.....#.....', '.....#.....', '.....#.....', '...........', '...........', '###..#..###', '...........', '...........', '.....#.....', '.....#.....', '.....#.....'] },
+  { name: 'music', at: [0.74, 0.14, 0.1],
+    body: "i love all kinds of music. if i had to pick 5 artists, it'd be **fujii kaze**, **wave to earth**, **bruno mars**, **ILLIT**, and **YOASOBI**.",
+    photo: { src: '../../public/play/music.webp', w: 1280, h: 853, alt: "A band holding hands and raising their arms on stage, seen from the crowd" }, caption: "me at the wave to earth concert in vancouver",
+    icon: ['....#######', '....#######', '....#.....#', '....#.....#', '....#.....#', '....#.....#', '....#.....#', '.####..####', '#####.#####', '#####.#####', '.###...###.'] },
+];
+const rich = (t) => t.replace(/&/g, '&amp;').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
+HOBBIES.forEach((h) => { if (h.photo) { h.img = new Image(); h.img.src = h.photo.src; } });
+
+// ================= the brain =================
+const ell = (x, y, z, a, b, c) => {
+  const k0 = Math.hypot(x / a, y / b, z / c), k1 = Math.hypot(x / (a * a), y / (b * b), z / (c * c));
+  return k1 < 1e-6 ? -Math.min(a, b, c) : (k0 * (k0 - 1)) / k1;
+};
+const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+const smax = (a, b, k) => -smin(-a, -b, k);
+const lobeMain = (x, y, z) => {
+  const w = 1 - 0.13 * z - 0.12 * z * z; // widest just behind the middle
+  const d = ell(x / w, y - 0.06 - 0.03 * z, z, 0.73, 0.61, 0.98);
+  return smax(d, -(y + 0.3 + 0.06 * z), 0.2); // flatter underneath
+};
+const lobeTemporal = (x, y, z) => {
+  const c = Math.cos(0.2), s = Math.sin(0.2), py = y + 0.3, pz = z - 0.14;
+  return ell(x - 0.45, c * py + s * pz, -s * py + c * pz, 0.27, 0.215, 0.53);
+};
+const hemisphere = (x, y, z) => smax(smin(lobeMain(x, y, z), lobeTemporal(x, y, z), 0.05), 0.022 - x, 0.07);
+const HC = [0.34, 0, 0];
+
+function castHemisphere(dx, dy, dz) {
+  let a = 0, b = 1.6;
+  for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (hemisphere(HC[0] + dx * m, HC[1] + dy * m, HC[2] + dz * m) < 0) a = m; else b = m; }
+  const x = HC[0] + dx * a, y = HC[1] + dy * a, z = HC[2] + dz * a, e = 0.012;
+  let nx = hemisphere(x + e, y, z) - hemisphere(x - e, y, z), ny = hemisphere(x, y + e, z) - hemisphere(x, y - e, z), nz = hemisphere(x, y, z + e) - hemisphere(x, y, z - e);
+  const l = Math.hypot(nx, ny, nz) || 1;
+  return [x, y, z, nx / l, ny / l, nz / l];
+}
+const fib = (i, n) => { const y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - y * y), a = i * 2.399963229728653; return [Math.cos(a) * r, y, Math.sin(a) * r]; };
+
+class PointHash {
+  constructor(pts, cell) {
+    this.pts = pts; this.cell = cell; this.map = new Map();
+    pts.forEach((p, i) => { const k = this.key(Math.floor(p[0] / cell), Math.floor(p[1] / cell), Math.floor(p[2] / cell)); const l = this.map.get(k); if (l) l.push(i); else this.map.set(k, [i]); });
+  }
+  key(a, b, c) { return (a + 64) * 16384 + (b + 64) * 128 + (c + 64); }
+  near(p, cb) {
+    const c = this.cell, a = Math.floor(p[0] / c), b = Math.floor(p[1] / c), d = Math.floor(p[2] / c);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+      const l = this.map.get(this.key(a + i, b + j, d + k)); if (l) for (const n of l) cb(n);
+    }
+  }
+}
+
+// Folds: random noise that keeps being sharpened against its surroundings
+// settles into a labyrinth of even-width ridges, which is what a cortex looks like.
+const COARSE = 7000;
+const coarsePts = Array.from({ length: COARSE }, (_, i) => castHemisphere(...fib(i, COARSE)));
+function growFolds(wave) {
+  const s1 = wave / 6.54, s2 = s1 * 2, reach = s2 * 2.4, grid = new PointHash(coarsePts, reach);
+  const start = new Int32Array(COARSE + 1), idx = [], wt = [];
+  for (let i = 0; i < COARSE; i++) {
+    const p = coarsePts[i], js = [], as = [], bs = []; let sa = 0, sb = 0;
+    grid.near(p, (j) => {
+      const q = coarsePts[j], d2 = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2;
+      if (d2 > reach * reach) return;
+      const a = Math.exp(-d2 / (2 * s1 * s1)), b = Math.exp(-d2 / (2 * s2 * s2));
+      js.push(j); as.push(a); bs.push(b); sa += a; sb += b;
+    });
+    js.forEach((j, k) => { idx.push(j); wt.push(as[k] / sa - bs[k] / sb); });
+    start[i + 1] = idx.length;
+  }
+  const I = Int32Array.from(idx), W = Float32Array.from(wt), rand = rng(11);
+  let u = Float32Array.from({ length: COARSE }, () => rand() * 2 - 1), v = new Float32Array(COARSE);
+  for (let it = 0; it < 14; it++) {
+    for (let i = 0; i < COARSE; i++) { let s = 0; for (let k = start[i]; k < start[i + 1]; k++) s += W[k] * u[I[k]]; v[i] = Math.tanh(s * 5 + 0.22); }
+    [u, v] = [v, u];
+  }
+  return u;
+}
+
+const FINE = 52000, CEREB = 16000, STEM = 5000, N = FINE * 2 + CEREB + STEM;
+const PX = new Float32Array(N), PY = new Float32Array(N), PZ = new Float32Array(N);
+const NX = new Float32Array(N), NY = new Float32Array(N), NZ = new Float32Array(N), FOLD = new Float32Array(N);
+const finePts = Array.from({ length: FINE }, (_, i) => castHemisphere(...fib(i, FINE)));
+const crease = finePts.map(([x, y, z]) => { const d = Math.abs(lobeMain(x, y, z) - lobeTemporal(x, y, z)); return y < 0.12 && x > 0.2 ? Math.exp(-((d / 0.035) ** 2)) : 0; });
+const coarseLookup = new PointHash(coarsePts, 0.06);
+
+function buildBrain() {
+  const u = growFolds(S.foldSize);
+  let n = 0;
+  const put = (x, y, z, nx, ny, nz, f) => { PX[n] = x; PY[n] = y; PZ[n] = z; NX[n] = nx; NY[n] = ny; NZ[n] = nz; FOLD[n++] = f; };
+  for (let i = 0; i < FINE; i++) {
+    const p = finePts[i]; let s = 0, w = 0;
+    coarseLookup.near(p, (j) => { const q = coarsePts[j], d2 = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2, k = Math.exp(-d2 / 0.0005); s += k * u[j]; w += k; });
+    const f = smooth(-0.7, 0.15, w > 1e-6 ? s / w : 0) * (1 - crease[i]), k = (f - 1) * 0.03;
+    const x = p[0] + p[3] * k, y = p[1] + p[4] * k, z = p[2] + p[5] * k;
+    put(x, y, z, p[3], p[4], p[5], f); put(-x, y, z, -p[3], p[4], p[5], f);
+  }
+  for (let i = 0; i < CEREB; i++) { // the little ridged one at the back
+    const [dx, dy, dz] = fib(i, CEREB), a = 0.5, b = 0.25, c = 0.35;
+    let nx = dx / a, ny = dy / b, nz = dz / c; const l = Math.hypot(nx, ny, nz);
+    const f = smooth(-0.75, 0.1, Math.sin((dy * b + 0.1 * dz * c) * 66)) * smooth(0, 0.05, Math.abs(dx * a));
+    put(dx * a, -0.45 + dy * b, -0.6 + dz * c, nx / l, ny / l, nz / l, f);
+  }
+  for (let i = 0; i < STEM; i++) {
+    const t = i / STEM, a = i * 2.399963, r = 0.135 - 0.045 * t;
+    put(Math.cos(a) * r, -0.38 - 0.42 * t, -0.2 - 0.14 * t + Math.sin(a) * r, Math.cos(a), 0, Math.sin(a), 0.72 - 0.3 * t);
+  }
+}
+
+HOBBIES.forEach((h) => {
+  const d = [h.at[0] - HC[0], h.at[1] - HC[1], h.at[2] - HC[2]], l = Math.hypot(...d);
+  h.p = castHemisphere(d[0] / l, d[1] / l, d[2] / l);
+  h.grow = 0; h.x = h.y = h.vis = 0;
+});
+
+// ================= dots =================
+const canvas = $('dots'), ctx = canvas.getContext('2d');
+let W = 0, H = 0, dpr = 1, cols = 0, rows = 0;
+let target, value, zbuf, sum, count, rnd;
+const cellOf = new Int32Array(N), depth = new Float32Array(N), lit = new Float32Array(N);
+const SHAPES = 24, BOIL = 3;
+let atlas, tile = 0;
+
+function buildAtlas() { // slightly wrong circles, three wobbles of each
+  tile = Math.ceil(S.spacing * dpr * 1.6) + 4;
+  atlas = document.createElement('canvas'); atlas.width = tile * SHAPES; atlas.height = tile * BOIL;
+  const g = atlas.getContext('2d'); g.fillStyle = '#fff';
+  for (let s = 0; s < SHAPES; s++) for (let b = 0; b < BOIL; b++) {
+    const r = rng(s * 97 + 5), r2 = rng(s * 31 + b * 1009 + 3);
+    const waves = [2, 3, 4, 5].map((k) => [k, (r() * 0.7 + r2() * 0.3) / Math.sqrt(k - 1), r() * TAU + (r2() - 0.5) * 0.9]);
+    const R = tile / 2 / 1.6;
+    g.beginPath();
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * TAU; let q = 1; for (const [k, amp, ph] of waves) q += S.wobble * amp * Math.sin(k * a + ph);
+      g.lineTo((s + 0.5) * tile + Math.cos(a) * R * q, (b + 0.5) * tile + Math.sin(a) * R * q);
+    }
+    g.fill();
+  }
+}
+let boil = 0;
+const dot = (x, y, r, id) => { // r is the radius in css px
+  const s = r * 2 * 1.6, shape = id % SHAPES;
+  ctx.drawImage(atlas, shape * tile, ((boil + id) % BOIL) * tile, tile, tile, x - s / 2, y - s / 2, s, s);
+};
+
+function resize() {
+  const b = $('stage').getBoundingClientRect(); W = b.width; H = b.height; dpr = Math.min(2, devicePixelRatio || 1);
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  cols = Math.ceil(W / S.spacing) + 1; rows = Math.ceil(H / S.spacing) + 1;
+  const n = cols * rows;
+  target = new Float32Array(n); value = new Float32Array(n); zbuf = new Float32Array(n); sum = new Float32Array(n); count = new Uint16Array(n);
+  rnd = new Float32Array(n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) rnd[i * 4 + k] = hash(i % cols, (i / cols) | 0, k + 1);
+  buildAtlas(); layoutDetail();
+}
+
+// ================= motion =================
+const spring = (v, k = 24, c = 8.6) => ({ v, to: v, d: 0, step(dt) { if (REDUCED) { this.v = this.to; this.d = 0; return; } const n = 4, h = dt / n; for (let i = 0; i < n; i++) { this.d += ((this.to - this.v) * k - this.d * c) * h; this.v += this.d * h; } } });
+const BASE_YAW = -1.2, BASE_PITCH = 0.17;
+const yaw = spring(BASE_YAW, 17, 7.2), pitch = spring(BASE_PITCH), cx = spring(0.5, 26, 9), scale = spring(1, 26, 9);
+let active = -1, hover = -1, now = 0, phase = 0, swayRate = 1, dim = 0;
+let dragYaw = 0, dragPitch = 0, drag = null;
+const brainSize = () => Math.min(W * 0.25, H * 0.44);
+
+// ================= reveal =================
+// Two arcs swell in, lean out a touch, then smash into one point; the brain
+// bursts out of it. All of it is drawn by lighting up grid dots, so even the
+// explosion stays on the grid.
+const ARCS_IN = 0.6, LEAN_OUT = 0.16, SMASH = 0.2, HOLD = 0.02, BIRTH = ARCS_IN + LEAN_OUT + SMASH + HOLD;
+const birth = spring(0, 90, 14.5); // the brain's size as it bursts out, with a little overshoot
+let revealT = 0, bornAt = -1;
+const debris = Array.from({ length: 460 }, (_, i) => ({ a: hash(i, 1, 31) * TAU, far: 0.35 + 1.5 * hash(i, 2, 31) ** 1.6, life: 0.45 + 0.75 * hash(i, 3, 31), v: 0.55 + 0.55 * hash(i, 4, 31) }));
+function replay() {
+  if (active >= 0) closeNode();
+  revealT = REDUCED ? 99 : 0; bornAt = -1; hover = -1; dragYaw = dragPitch = 0;
+  birth.v = birth.d = 0; birth.to = 1; yaw.v = yaw.to = BASE_YAW; yaw.d = 0;
+  cx.v = cx.to = 0.5; scale.v = scale.to = 1; cx.d = scale.d = 0; pitch.to = BASE_PITCH;
+}
+function light(x, y, rad, amount) { // light the grid dots around a point, instantly
+  const sp = S.spacing, c0 = Math.floor((x - rad) / sp), c1 = Math.floor((x + rad) / sp), r0 = Math.floor((y - rad) / sp), r1 = Math.floor((y + rad) / sp);
+  for (let r = Math.max(0, r0); r <= Math.min(rows - 1, r1); r++) for (let c = Math.max(0, c0); c <= Math.min(cols - 1, c1); c++) {
+    const v = amount * smooth(rad, rad * 0.35, Math.hypot((c + 0.5) * sp - x, (r + 0.5) * sp - y)), k = r * cols + c;
+    if (v > target[k]) target[k] = v; if (v > value[k]) value[k] = v;
+  }
+}
+function drawReveal() {
+  const R = brainSize(), x0 = W * 0.5, y0 = H * 0.5, sp = S.spacing;
+  if (revealT < BIRTH) {
+    const out = clamp((revealT - ARCS_IN) / LEAN_OUT), hit = clamp((revealT - ARCS_IN - LEAN_OUT) / SMASH);
+    const lean = 1 + 0.09 * (1 - (1 - out) ** 3), kx = lean * (1 - hit ** 3), ky = 1 - hit ** 6; // they meet as a line, then the line collapses
+    if (hit < 1) for (const side of [-1, 1]) for (let u = -1; u <= 1; u += sp / (R * 0.62)) {
+      const swell = smooth(0, 1, (revealT / ARCS_IN) * 1.35 - Math.abs(u) * 0.35); // middle first, tips last
+      if (swell > 0) light(x0 + side * R * (0.66 - 0.15 * u * u) * kx, y0 + u * R * 0.33 * ky, sp * (1.75 - 0.65 * u * u), swell * (1.05 - 0.3 * u * u));
+    }
+    if (hit > 0.8) light(x0, y0, sp * lerp(3.4, 1.9, clamp((revealT - BIRTH + HOLD) / HOLD)), 1.15);
+    return;
+  }
+  const age = revealT - BIRTH;
+  for (const d of debris) {
+    const e = age / d.life; if (e >= 1) continue;
+    const q = (1 - Math.pow(2, -7 * e)) * d.far * R; light(x0 + Math.cos(d.a) * q, y0 + Math.sin(d.a) * q, sp * 0.95, d.v * (1 - e * e) * 1.1);
+  }
+}
+
+function openNode(i) {
+  if (i === active) return;
+  const p = HOBBIES[i].p, face = Math.atan2(-p[3], p[5]) + 0.42; // leave it right of centre, by the text
+  let t = face; while (t < yaw.v + Math.PI) t += TAU;
+  yaw.to = t; pitch.to = clamp(Math.atan2(p[4], Math.hypot(p[3], p[5])) * 0.7, -0.35, 0.6);
+  cx.to = 0.265; scale.to = 1.12;
+  active = i; hover = -1;
+  const h = HOBBIES[i];
+  $('d-title').textContent = h.name; $('d-body').innerHTML = rich(h.body);
+  $('d-pic').hidden = $('d-caption').hidden = !h.photo; $('d-caption').textContent = h.caption || ''; $('d-canvas').setAttribute('aria-label', h.photo ? h.photo.alt : '');
+  $('detail').classList.remove('on'); void $('detail').offsetWidth; // so switching hobbies replays the entrance
+  $('detail').classList.add('on'); $('back').classList.add('on'); $('label').classList.remove('on');
+  layoutDetail();
+}
+function closeNode() {
+  if (active < 0) return;
+  let t = BASE_YAW; while (t < yaw.v - TAU) t += TAU;
+  if (yaw.v - t < 1.5) t -= TAU;
+  yaw.to = t; pitch.to = BASE_PITCH; cx.to = 0.5; scale.to = 1;
+  const was = active; active = -1; hover = -1;
+  $('detail').classList.remove('on'); $('back').classList.remove('on');
+  buttons[was].focus({ preventScroll: true }); buttons[was].blur();
+}
+
+// ================= detail layout + picture =================
+let rule = { x0: 0, x1: 0, y: 0 }, picFrame = '';
+function layoutDetail() {
+  const el = $('detail'), w = Math.min(W * 0.4, 560), photo = active >= 0 && HOBBIES[active].photo;
+  el.style.width = w + 'px';
+  if (photo) { const pw = Math.min(w, (H * 0.44 * photo.w) / photo.h); $('d-pic').style.width = pw + 'px'; $('d-pic').style.height = (pw * photo.h) / photo.w + 'px'; }
+  const x = W * 0.54, y = Math.max(76, (H - el.offsetHeight) / 2), t = $('d-title');
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  rule = { x0: x - 16, x1: x + Math.max(t.offsetWidth + 24, 170), y: y + t.offsetTop + t.offsetHeight };
+  picFrame = '';
+}
+// The photo sits inside the site's boiling pencil outline and is cut to it.
+function drawPhoto() {
+  const h = HOBBIES[active], b = boil % 3; if (!h || !h.photo || !h.img.complete || !h.img.naturalWidth) return;
+  const w = $('d-pic').offsetWidth, ht = $('d-pic').offsetHeight, key = [active, b, w, ht].join(); if (key === picFrame) return; picFrame = key;
+  const c = $('d-canvas'), pad = 8, cw = Math.round((w + pad * 2) * dpr), ch = Math.round((ht + pad * 2) * dpr); if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+  const g = c.getContext('2d'), rad = 10, r = rng(b * 71 + 5), loop = [], pts = [];
+  const side = (x0, y0, x1, y1) => { const l = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(l / 9); for (let i = 0; i < n; i++) pts.push([lerp(x0, x1, i / n), lerp(y0, y1, i / n), (y1 - y0) / l, -(x1 - x0) / l]); };
+  const corner = (x, y, a) => { for (let i = 0; i < 4; i++) { const q = a + (i / 4) * (Math.PI / 2); pts.push([x + Math.cos(q) * rad, y + Math.sin(q) * rad, Math.cos(q), Math.sin(q)]); } };
+  side(rad, 0, w - rad, 0); corner(w - rad, rad, -Math.PI / 2); side(w, rad, w, ht - rad); corner(w - rad, ht - rad, 0); side(w - rad, ht, rad, ht); corner(rad, ht - rad, Math.PI / 2); side(0, ht - rad, 0, rad); corner(rad, rad, Math.PI);
+  const waves = [[7, 1.3], [17, 0.8], [41, 0.45]].map(([k, amp], i) => [k, amp, i * 2.1 + r() * 1.6]);
+  pts.forEach(([x, y, nx, ny], i) => { let o = 0; for (const [k, amp, ph] of waves) o += amp * Math.sin((i / pts.length) * TAU * k + ph); loop.push([x + nx * o, y + ny * o]); });
+  const path = new Path2D(); loop.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y))); path.closePath();
+  g.setTransform(dpr, 0, 0, dpr, pad * dpr, pad * dpr); g.clearRect(-pad, -pad, w + pad * 2, ht + pad * 2);
+  g.save(); g.clip(path); g.imageSmoothingQuality = 'high'; g.drawImage(h.img, -3, -3, w + 6, ht + 6); g.restore();
+  g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.lineJoin = 'round'; g.stroke(path);
+}
+
+// ================= leader line =================
+const leader = { d: 0, on: false, i: -1, ex: 0, ey: 0, x1: 0 };
+let leaderPts = [];
+const wob = (i, seed) => (hash(i, seed, 21) - 0.5) * 1.5;
+function updateLeader(dt) {
+  const i = active >= 0 ? active : hover, label = $('label');
+  if (i >= 0 && HOBBIES[i].vis > 0.2 && (active < 0 || Math.abs(yaw.to - yaw.v) < 1.1)) {
+    const h = HOBBIES[i], R = brainSize() * scale.v, mx = W * cx.v, my = H * 0.5; let ex, ey, x1;
+    if (active >= 0) { ex = rule.x0; ey = rule.y; x1 = rule.x1; }
+    else {
+      const side = h.x < mx - R * 0.12 ? -1 : 1; if (leader.i !== i) label.textContent = h.name;
+      ex = mx + side * Math.max(R * 0.66, Math.abs(h.x - mx) + 56); ey = Math.max(96, my - R * 0.9); x1 = ex + side * (label.offsetWidth + 20);
+      label.style.transform = `translate(${side > 0 ? ex + 8 : x1 + 12}px, ${ey - 34}px)`;
+    }
+    if (leader.i !== i || !leader.on) { leader.d = 0; leader.i = i; }
+    Object.assign(leader, { ex, ey, x1, on: true });
+    label.classList.toggle('on', active < 0);
+  } else { leader.on = false; label.classList.remove('on'); }
+  leader.d = clamp(leader.d + (leader.on ? dt / 0.38 : -dt / 0.14)); if (REDUCED) leader.d = leader.on ? 1 : 0;
+  leaderPts = [];
+  if (leader.d <= 0 || leader.i < 0) return;
+  const h = HOBBIES[leader.i], dx = leader.ex - h.x, dy = leader.ey - h.y, l = Math.hypot(dx, dy) || 1, r0 = Math.min(nodeRadius(h) + S.spacing * 0.7, l);
+  const ax = h.x + (dx / l) * r0, ay = h.y + (dy / l) * r0, l1 = l - r0, l2 = Math.abs(leader.x1 - leader.ex), len = (l1 + l2) * (1 - Math.pow(1 - leader.d, 3));
+  for (let s = 0; ; s += 7) {
+    const q = Math.min(s, len);
+    if (q <= l1) leaderPts.push([lerp(ax, leader.ex, l1 ? q / l1 : 1), lerp(ay, leader.ey, l1 ? q / l1 : 1)]);
+    else leaderPts.push([leader.ex + Math.sign(leader.x1 - leader.ex) * (q - l1), leader.ey]);
+    if (q >= len) break;
+  }
+}
+
+// ================= frame =================
+const nodeRadius = (h) => lerp(Math.max(S.spacing * 2.7, brainSize() * 0.07), S.spacing * 7.5, h.grow);
+const LX = -0.3, LY = 0.56, LZ = 0.772;
+
+function frame(ms) {
+  const t = ms / 1000, dt = Math.min(0.034, t - now || 0.016); now = t;
+  if (!REDUCED) boil = Math.floor(t * 8);
+  const busy = hover >= 0 || drag ? 0 : 1; swayRate += (busy - swayRate) * Math.min(1, dt * 7); if (!REDUCED) phase += dt * swayRate * S.speed;
+  if (!drag) { const k = Math.exp(-dt * 2.2); dragYaw *= k; dragPitch *= k; }
+  if (revealT < 99) revealT += dt * S.reveal;
+  if (revealT >= BIRTH) {
+    if (bornAt < 0) { bornAt = t; birth.to = 1; birth.d = 7; if (!REDUCED) yaw.v = BASE_YAW - 5; }
+    [yaw, pitch, cx, scale].forEach((s) => s.step(dt)); birth.step(dt * S.reveal);
+  }
+  const born = bornAt >= 0, age = born ? (REDUCED ? 99 : revealT - BIRTH) : 0;
+  const amp = active >= 0 ? 0.08 : 0.42;
+  const a = yaw.v + dragYaw + Math.sin(phase * 0.42) * amp, b = pitch.v + dragPitch + Math.sin(phase * 0.31) * 0.06;
+  const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+  const R = brainSize() * scale.v * birth.v, mx = W * cx.v, my = H * 0.5 - R * 0.06, sp = S.spacing, n = cols * rows;
+
+  // 1. where the brain is, dot by dot
+  zbuf.fill(-9); sum.fill(0); count.fill(0); target.fill(0);
+  if (born) for (let i = 0; i < N; i++) {
+    const nz1 = -sa * NX[i] + ca * NZ[i], nz = sb * NY[i] + cb * nz1; if (nz < 0.03) { cellOf[i] = -1; continue; }
+    const z1 = -sa * PX[i] + ca * PZ[i], c = ((mx + R * (ca * PX[i] + sa * PZ[i])) / sp) | 0, r = ((my - R * (cb * PY[i] - sb * z1)) / sp) | 0;
+    if (c < 0 || r < 0 || c >= cols || r >= rows) { cellOf[i] = -1; continue; }
+    const k = r * cols + c, z = sb * PY[i] + cb * z1; cellOf[i] = k; depth[i] = z; if (z > zbuf[k]) zbuf[k] = z;
+    const l = LX * (ca * NX[i] + sa * NZ[i]) + LY * (cb * NY[i] - sb * nz1) + LZ * nz;
+    lit[i] = (0.24 + 0.76 * Math.max(0, l)) * (0.45 + 0.55 * Math.min(1, nz * 2.2)) * (1 - S.folds * (1 - FOLD[i]));
+  }
+  if (born) for (let i = 0; i < N; i++) { const k = cellOf[i]; if (k >= 0 && depth[i] > zbuf[k] - 0.07) { sum[k] += lit[i]; count[k]++; } }
+  dim += ((hover >= 0 || active >= 0 ? 1 : 0) - dim) * Math.min(1, dt * 9);
+  for (let k = 0; k < n; k++) {
+    if (count[k]) target[k] = Math.max(0.17, Math.sqrt(sum[k] / count[k]) * (1 - 0.2 * dim));
+    else if (k > cols && k < n - cols) { let s = 0, m = 0; for (const o of [-1, 1, -cols, cols]) if (count[k + o]) { s += sum[k + o] / count[k + o]; m++; } if (m >= 3) target[k] = Math.max(0.17, Math.sqrt(s / m)); }
+  }
+
+  // newborn: every dot flares, then settles into its shading
+  const flare = born ? Math.exp(-age * 5) : 0;
+  if (flare > 0.01) for (let k = 0; k < n; k++) if (target[k]) target[k] = lerp(target[k], 1.08, flare);
+
+  // 2. nodes: a clear ring, then a pulsing patch that opens into the icon
+  HOBBIES.forEach((h, i) => {
+    const p = h.p, z1 = -sa * p[0] + ca * p[2], nz = sb * p[4] + cb * (-sa * p[3] + ca * p[5]);
+    h.x = mx + R * (ca * p[0] + sa * p[2]); h.y = my - R * (cb * p[1] - sb * z1); h.vis = smooth(0.05, 0.35, nz) * smooth(0.65, 1, age - i * 0.09);
+    const on = i === hover || (i === active && Math.abs(yaw.to - yaw.v) < 1.2) || S.icons;
+    h.grow += ((on ? 1 : 0) - h.grow) * (REDUCED ? 1 : Math.min(1, dt * 11));
+    const btn = buttons[i], hit = Math.max(44, nodeRadius(h) * 2 + 8);
+    btn.style.width = btn.style.height = hit + 'px'; btn.style.transform = `translate(${h.x - hit / 2}px, ${h.y - hit / 2}px)`; btn.style.visibility = h.vis > 0.35 ? 'visible' : 'hidden';
+    if (h.vis <= 0) return;
+    const rad = nodeRadius(h) * h.vis, moat = sp * 1.35, c0 = Math.floor(h.x / sp), r0 = Math.floor(h.y / sp), reach = Math.ceil((rad + moat) / sp) + 1;
+    const pulse = REDUCED ? 0.95 : 0.84 + 0.2 * Math.sin(t * 2.4 + i * 1.3);
+    for (let r = r0 - reach; r <= r0 + reach; r++) for (let c = c0 - reach; c <= c0 + reach; c++) {
+      if (r < 0 || c < 0 || r >= rows || c >= cols) continue;
+      const d = Math.hypot((c + 0.5) * sp - h.x, (r + 0.5) * sp - h.y), k = r * cols + c;
+      if (d > rad + moat) continue;
+      if (d > rad) { target[k] = 0; continue; }
+      const on1 = (h.icon[r - r0 + 5] || '')[c - c0 + 5] === '#';
+      target[k] = lerp(pulse, on1 ? 1.06 : 0.2, smooth(0.25, 0.85, h.grow));
+    }
+  });
+
+  // 3. keep the leader line readable where it crosses the brain
+  updateLeader(dt);
+  for (const [x, y] of leaderPts) { const c = Math.floor(x / sp), r = Math.floor(y / sp); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const q = c + i, w = r + j; if (q >= 0 && w >= 0 && q < cols && w < rows && Math.hypot((q + 0.5) * sp - x, (w + 0.5) * sp - y) < sp * 0.95) target[w * cols + q] = 0; } }
+
+  if (!REDUCED && age < 1.3) drawReveal();
+
+  // 4. draw
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const follow = REDUCED ? 1 : 1 - Math.exp(-dt * (born ? 20 : 45)), loose = REDUCED ? 0 : clamp((Math.abs(yaw.d) - 0.5) / 7) * sp * 0.9;
+  for (let k = 0; k < n; k++) {
+    let v = (value[k] += (target[k] - value[k]) * follow); if (v < 0.06) continue;
+    const c = k % cols, r = (k / cols) | 0, q = k * 4; let x = (c + 0.5) * sp, y = (r + 0.5) * sp;
+    x += (rnd[q] - 0.5) * 2 * (S.drift * sp + loose); y += (rnd[q + 1] - 0.5) * 2 * (S.drift * sp + loose);
+    dot(x, y, sp * 0.5 * S.size * v * (1 + (rnd[q + 2] - 0.5) * 2 * S.uneven), (rnd[q + 3] * 997) | 0);
+  }
+
+  if (active >= 0) drawPhoto();
+  if (leaderPts.length > 1) {
+    ctx.beginPath(); leaderPts.forEach(([x, y], i) => { const X = x + wob(i, boil % 3), Y = y + wob(i + 500, boil % 3); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.lineJoin = ctx.lineCap = 'round'; ctx.stroke();
+  }
+  requestAnimationFrame(frame);
+}
+
+// ================= input =================
+const buttons = HOBBIES.map((h, i) => {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'node'; b.setAttribute('aria-label', h.name);
+  const enter = () => { if (active >= 0 || drag) return; hover = i; };
+  const leave = () => { if (hover === i) hover = -1; };
+  b.addEventListener('pointerenter', enter); b.addEventListener('pointerleave', leave); b.addEventListener('focus', () => b.matches(':focus-visible') && enter()); b.addEventListener('blur', leave);
+  b.addEventListener('click', () => openNode(i)); $('nodes').append(b); return b;
+});
+$('back').addEventListener('click', closeNode);
+addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNode(); if (e.key === 'r' && !e.metaKey && !e.ctrlKey) replay(); if (e.key === 'h' && !e.metaKey && !e.ctrlKey) { $('bar').classList.toggle('hidden'); resize(); } });
+canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, yaw: dragYaw, pitch: dragPitch, moved: false }; canvas.setPointerCapture(e.pointerId); canvas.classList.add('dragging'); });
+canvas.addEventListener('pointermove', (e) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 4) drag.moved = true; dragYaw = drag.yaw + dx * 0.008; dragPitch = clamp(drag.pitch + dy * 0.006, -1, 1); });
+const endDrag = (e) => { if (!drag) return; if (e.type === 'pointerup' && !drag.moved) closeNode(); drag = null; canvas.classList.remove('dragging'); };
+canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+
+// ================= controls =================
+const inputs = {}; let foldTimer = 0;
+const changed = (key) => {
+  if (key === 'foldSize') { clearTimeout(foldTimer); foldTimer = setTimeout(buildBrain, 120); }
+  else if (key === 'spacing') resize(); else if (key === 'wobble') buildAtlas(); else if (key === 'hand') { $('d-caption').classList.toggle('mono', !S.hand); layoutDetail(); }
+};
+for (const [key, name, min, max, step] of SLIDERS) {
+  const l = document.createElement('label'); l.innerHTML = `<span>${name}<output></output></span><input type="range" min="${min}" max="${max}" step="${step}">`;
+  const inp = l.querySelector('input'), out = l.querySelector('output'), show = () => { inp.value = S[key]; out.textContent = +S[key].toFixed(2); }; show();
+  inp.addEventListener('input', () => { S[key] = +inp.value; show(); changed(key); }); inputs[key] = show; $('bar').append(l);
+}
+for (const [key, name] of [['icons', 'icons always on'], ['hand', 'handwritten captions']]) {
+  const l = document.createElement('label'); l.className = 'check'; l.innerHTML = `<input type="checkbox">${name}`; const inp = l.querySelector('input'), show = () => { inp.checked = S[key]; }; show();
+  inp.addEventListener('change', () => { S[key] = inp.checked; changed(key); }); inputs[key] = show; $('bar').append(l);
+}
+const mk = (text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', () => fn(b)); $('bar').append(b); };
+mk('replay reveal (r)', replay);
+mk('reset', () => { Object.assign(S, DEFAULTS); Object.values(inputs).forEach((f) => f()); buildBrain(); resize(); changed('hand'); });
+mk('copy settings', async (b) => { try { await navigator.clipboard.writeText(JSON.stringify(S)); b.textContent = 'copied'; } catch { prompt('Copy these settings', JSON.stringify(S)); } setTimeout(() => { b.textContent = 'copy settings'; }, 1200); });
+mk('hide (h)', () => { $('bar').classList.add('hidden'); resize(); });
+
+buildBrain(); resize(); replay(); addEventListener('resize', resize);
+document.fonts?.ready.then(layoutDetail);
+requestAnimationFrame(frame);
+})();
+</script>
+</html>

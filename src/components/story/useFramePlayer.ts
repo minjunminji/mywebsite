@@ -9,7 +9,7 @@ import { NAV_ASSEMBLY_MS, fillWindowT } from '@/components/story/navTiming';
 const LOOP_INTERVAL_MS = 180;
 const PLAYBACK_FPS = 12;
 const SKIP_SPEED_MULTIPLIER = 2;
-// A leg with no frames (mango <-> experience) still runs as a brief timed
+// A leg with no frames (mango <-> experience <-> play) still runs as a brief timed
 // transition so the outgoing content fades out instead of hard-cutting.
 const EMPTY_SEGMENT_HOLD_MS = 600;
 
