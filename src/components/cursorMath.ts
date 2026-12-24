@@ -110,3 +110,24 @@ export function wrapScaleForTarget(width: number, height: number, fullSize: numb
   if (!(side > 0) || !(fullSize > 0)) return minScale;
   return Math.min(1, Math.max(minScale, side / fullSize));
 }
+
+export type Box = { left: number; top: number; width: number; height: number };
+
+/** Where a range slider's handle sits. Its middle stops half a handle short of
+ *  either end of the track. */
+export function sliderHandle(track: Box, min: number, max: number, value: number, size: number): Box {
+  const along = max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0;
+  return {
+    left: track.left + along * (track.width - size),
+    top: track.top + (track.height - size) / 2,
+    width: size,
+    height: size,
+  };
+}
+
+/** Whether a point is in a box, or within `slack` px of it. */
+export const isInside = (box: Box, x: number, y: number, slack = 0) =>
+  x >= box.left - slack &&
+  x <= box.left + box.width + slack &&
+  y >= box.top - slack &&
+  y <= box.top + box.height + slack;

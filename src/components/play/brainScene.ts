@@ -6,8 +6,11 @@
 // by setting how big the dots under them should be. React owns the words and
 // photos; this owns the canvas, and moves the spot buttons and hover label.
 
-import { INK } from '@/theme';
-import { clamp, getBrain, lerp, seededRandom, smoothstep, surfaceToward } from './brain';
+import { INK, INK_RGB, inkAlpha } from '@/theme';
+import { FOLD_ROUNDS, clamp, foldLift, foldsAt, getBrain, lerp, seededRandom, smoothstep, surfaceToward, type Cloud } from './brain';
+import type { Look, StepView } from './explain';
+import { createPieces, pieceCount, type Pieces } from './pieces';
+import { createSurface } from './surface';
 import { BIRTH, DEBRIS_S, HOLD, arcPose, arcSwell } from './reveal';
 import { brainUnit, type BrainPose } from './layouts';
 import {
@@ -48,6 +51,30 @@ const BOIL_FRAMES = 3;
 const SHAPE_PAD = 1.6;
 const DEBRIS_COUNT = 460;
 
+/* The explanation. */
+/** How fast the brain turns behind the squares, in radians a second. Slow, as
+ *  the lens makes it look much faster. */
+const TURN_RATE = 0.06;
+/** How much bigger things are through the lens. */
+const LENS_ZOOM = 6;
+/** Where the lens waits for the pointer, in brain units from the brain's middle. */
+const LENS_HOME = [0.12, 0.12] as const;
+/** The lens lets go of the pointer this far from the brain's middle. */
+const LENS_REACH = 1.25;
+/** A point through the lens, px across. */
+const POINT_SIZE = 5;
+/** The solid model is shaded this many pixels to one brain unit. */
+const MODEL_DETAIL = 140;
+/** How far the whole brain reaches from its middle at any turn, in brain units. */
+const MODEL_REACH = 1.15;
+/** A point covering it, before it lands on the grid, px across. */
+const COVER_POINT_SIZE = 2;
+/** How long it takes to turn from the solid model to dots, and back. */
+const LAND_S = 4;
+const LIFT_S = 0.7;
+/** How far along that each look is. The bare points come before they start to land. */
+const LOOK_AT: Record<Look, number> = { solid: 0, points: 0.3, dots: 1 };
+
 /** A repeatable 0..1 for a trio of integers. */
 function hash(a: number, b: number, c: number) {
   let h = Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(c, 2147483647 ^ 0x5bd1e995);
@@ -64,6 +91,45 @@ function stepSpring(s: Spring, dt: number) {
     s.v += s.speed * h;
   }
 }
+const INK_BITS = (INK_RGB[2] << 16) | (INK_RGB[1] << 8) | INK_RGB[0];
+/** One pixel of ink, `alpha` from 0 to 255, as a canvas stores it. */
+const inkPixel = (alpha: number) => ((alpha << 24) | INK_BITS) >>> 0;
+
+/** A picture to write pixels to, kept from frame to frame. */
+function createPixels() {
+  const canvas = document.createElement('canvas');
+  const g = canvas.getContext('2d');
+  let image: ImageData | null = null;
+  let ink = new Uint32Array(0);
+  let w = 0;
+  let h = 0;
+  return {
+    /** Clears it to at least this size, and returns its pixels. */
+    start(width: number, height: number) {
+      w = width;
+      h = height;
+      if (g && (!image || image.width < w || image.height < h)) {
+        canvas.width = Math.max(w, image?.width ?? 0);
+        canvas.height = Math.max(h, image?.height ?? 0);
+        image = g.createImageData(canvas.width, canvas.height);
+        ink = new Uint32Array(image.data.buffer);
+      }
+      ink.fill(0, 0, (image?.width ?? 0) * h);
+      return ink;
+    },
+    /** How many pixels there are from one row to the next. */
+    stride: () => image?.width ?? 0,
+    /** Draws it at `x`, `y`, with each pixel `scale` px across. */
+    draw(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number) {
+      if (!g || !image) return;
+      g.putImageData(image, 0, 0, 0, 0, w, h);
+      ctx.drawImage(canvas, 0, 0, w, h, x, y, w * scale, h * scale);
+    },
+  };
+}
+
+/** `angle`, plus whichever whole turns bring it closest to `from`. */
+const nearestTurn = (angle: number, from: number) => angle + Math.round((from - angle) / TAU) * TAU;
 function settle(s: Spring, v = s.to) {
   s.v = s.to = v;
   s.speed = 0;
@@ -98,6 +164,16 @@ export type BrainScene = {
   /** Opens a spot's icon, and names it unless a hobby is already open. */
   hover: (index: number) => void;
   unhover: (index: number) => void;
+  /** Shows a step of the explanation, or goes back to the whole brain with null. */
+  explain: (view: StepView | null) => void;
+  /** What to draw the brain as. It turns from one to the next. */
+  setLook: (look: Look) => void;
+  /** How far its pieces have come together, from apart (0) to melted into one (1). */
+  setTogether: (together: number) => void;
+  /** How many rounds the folds have grown for, 0 to FOLD_ROUNDS. */
+  setGrowth: (rounds: number) => void;
+  /** Whether the dots are slightly wrong, or perfect circles. */
+  setHandDrawn: (handDrawn: boolean) => void;
   destroy: () => void;
 };
 
@@ -128,34 +204,48 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
   let cellOf = new Int32Array(0);
   let depth = new Float32Array(0);
   let lit = new Float32Array(0);
+  let screenX = new Float32Array(0); // only kept while points are drawn
+  let screenY = new Float32Array(0);
+  let slope = new Float32Array(0); // how much its surface falls away from the visitor, per px
+  let partFold = new Float32Array(0); // the folds while they're not fully grown
   const shapes = document.createElement('canvas');
   let tile = 0;
 
-  /** The sheet of slightly wrong circles, with a few wobbles of each. */
+  /** Adds one of the slightly wrong circles to the path, or a perfect one at `rough` 0. */
+  function traceDot(g: CanvasRenderingContext2D, s: number, b: number, x: number, y: number, radius: number, rough = 1) {
+    const own = seededRandom(s * 97 + 5);
+    const boiled = seededRandom(s * 31 + b * 1009 + 3);
+    const waves = [2, 3, 4, 5].map((k) => ({
+      k,
+      amp: (own() * 0.7 + boiled() * 0.3) / Math.sqrt(k - 1),
+      phase: own() * TAU + (boiled() - 0.5) * 0.9,
+    }));
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * TAU;
+      let r = radius;
+      for (const w of waves) r += radius * WOBBLE * rough * w.amp * Math.sin(w.k * a + w.phase);
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (i) g.lineTo(px, py);
+      else g.moveTo(px, py);
+    }
+    g.closePath();
+  }
+
+  /** The sheet of slightly wrong circles, with a few wobbles of each, and a
+   *  last row of perfect ones. */
   function drawShapes() {
     tile = Math.ceil(SPACING * dpr * SHAPE_PAD) + 4;
     shapes.width = tile * SHAPES;
-    shapes.height = tile * BOIL_FRAMES;
+    shapes.height = tile * (BOIL_FRAMES + 1);
     const g = shapes.getContext('2d');
     if (!g) return;
     g.fillStyle = INK;
     const radius = tile / 2 / SHAPE_PAD;
     for (let s = 0; s < SHAPES; s++) {
-      for (let b = 0; b < BOIL_FRAMES; b++) {
-        const own = seededRandom(s * 97 + 5);
-        const boiled = seededRandom(s * 31 + b * 1009 + 3);
-        const waves = [2, 3, 4, 5].map((k) => ({
-          k,
-          amp: (own() * 0.7 + boiled() * 0.3) / Math.sqrt(k - 1),
-          phase: own() * TAU + (boiled() - 0.5) * 0.9,
-        }));
+      for (let b = 0; b <= BOIL_FRAMES; b++) {
         g.beginPath();
-        for (let i = 0; i < 40; i++) {
-          const a = (i / 40) * TAU;
-          let r = radius;
-          for (const w of waves) r += radius * WOBBLE * w.amp * Math.sin(w.k * a + w.phase);
-          g.lineTo((s + 0.5) * tile + Math.cos(a) * r, (b + 0.5) * tile + Math.sin(a) * r);
-        }
+        traceDot(g, s, b, (s + 0.5) * tile, (b + 0.5) * tile, radius, b < BOIL_FRAMES ? 1 : 0);
         g.fill();
       }
     }
@@ -205,6 +295,22 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
   let raf = 0;
   let running = false;
 
+  /* The explanation: where things are now, and in `goal`, where they're heading. */
+  let step: StepView | null = null;
+  const goal = { dotted: 1, together: 1, wrinkled: 1, growth: FOLD_ROUNDS, rough: 1 };
+  let dotted = 1; // from the solid model (0) to dots on the grid (1)
+  let pieces: Pieces | null = null; // made the first time they're needed
+  let together = 1;
+  let wrinkled = 1;
+  let growth = FOLD_ROUNDS;
+  let rough = 1;
+  let points = 0; // how many there are, with or without the extra pieces
+  let grownFor = ''; // which wrinkled and growth `partFold` is for
+  let spotsIn = 1; // the spots leave while it's explained
+  let swing = SWAY_YAW;
+  let pointer: { x: number; y: number } | null = null;
+  const lens = { shows: null as StepView['lens'], open: 0, x: 0, y: 0 };
+
   const brainSize = () => brainUnit(W, H);
   const spotRadius = (grow: number) => lerp(Math.max(SPACING * 2.7, brainSize() * 0.07), ICON_RADIUS, grow);
 
@@ -219,6 +325,14 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
     settle(centerX, CENTER_X);
     settle(centerY, CENTER_Y);
     settle(scale, 1);
+    step = null;
+    dotted = goal.dotted = 1;
+    together = goal.together = 1;
+    wrinkled = goal.wrinkled = 1;
+    growth = goal.growth = FOLD_ROUNDS;
+    rough = goal.rough = 1;
+    spotsIn = 1;
+    lens.open = 0;
     settle(birth, 0);
     birth.to = 1;
     born = false;
@@ -258,6 +372,196 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
     scale.to = spot.pose.scale;
     active = index;
     hovered = -1;
+  }
+
+  /* ---- Explanation ---- */
+  function explain(view: StepView | null) {
+    if (view === step) return;
+    step = view;
+    hovered = -1;
+    const pose = view?.pose;
+    yaw.to = nearestTurn(pose?.yaw ?? BASE_YAW, yaw.v);
+    pitch.to = pose?.pitch ?? BASE_PITCH;
+    centerX.to = pose?.x ?? CENTER_X;
+    centerY.to = pose?.y ?? CENTER_Y;
+    scale.to = pose?.scale ?? 1;
+    goal.wrinkled = view && !view.wrinkled ? 0 : 1;
+  }
+
+  /** Moves the lens after the pointer, or back over the brain without it. */
+  function updateLens(dt: number, mx: number, my: number, size: number, reduced: boolean) {
+    const wanted = dotted === 1 ? (step?.lens ?? null) : null; // once the points have landed
+    // Between two kinds of lens, one closes before the next opens.
+    if (lens.open < 0.02) lens.shows = wanted;
+    const opening = wanted !== null && wanted === lens.shows;
+    if (!lens.shows) {
+      lens.open = 0;
+      return;
+    }
+    const held = pointer && Math.hypot(pointer.x - mx, pointer.y - my) < size * LENS_REACH ? pointer : null;
+    const x = held?.x ?? mx + size * LENS_HOME[0];
+    const y = held?.y ?? my - size * LENS_HOME[1];
+    const follow = reduced || lens.open === 0 ? 1 : 1 - Math.exp(-dt * 16);
+    lens.x += (x - lens.x) * follow;
+    lens.y += (y - lens.y) * follow;
+    lens.open = reduced ? (opening ? 1 : 0) : lens.open + ((opening ? 1 : 0) - lens.open) * (1 - Math.exp(-dt * 13));
+  }
+
+  /** What's under the lens. The dots there have been left out for it. */
+  function drawLens(ctx: CanvasRenderingContext2D, radius: number) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(lens.x, lens.y, radius, 0, TAU);
+    ctx.clip();
+    ctx.fillStyle = INK;
+    if (lens.shows === 'squares') {
+      const across = SPACING * LENS_ZOOM;
+      const reach = Math.ceil(radius / across) + 1;
+      const c0 = Math.floor(lens.x / SPACING);
+      const r0 = Math.floor(lens.y / SPACING);
+      ctx.beginPath();
+      for (let i = -reach; i <= reach + 1; i++) {
+        const x = lens.x + ((c0 + i) * SPACING - lens.x) * LENS_ZOOM;
+        const y = lens.y + ((r0 + i) * SPACING - lens.y) * LENS_ZOOM;
+        ctx.moveTo(x, lens.y - radius);
+        ctx.lineTo(x, lens.y + radius);
+        ctx.moveTo(lens.x - radius, y);
+        ctx.lineTo(lens.x + radius, y);
+      }
+      ctx.strokeStyle = inkAlpha(0.3);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Each square's dot, see-through so its points show...
+      ctx.beginPath();
+      for (let r = Math.max(0, r0 - reach); r <= Math.min(rows - 1, r0 + reach); r++) {
+        for (let c = Math.max(0, c0 - reach); c <= Math.min(cols - 1, c0 + reach); c++) {
+          const size = (across / 2) * DOT_SIZE * value[r * cols + c];
+          const x = lens.x + ((c + 0.5) * SPACING - lens.x) * LENS_ZOOM;
+          const y = lens.y + ((r + 0.5) * SPACING - lens.y) * LENS_ZOOM;
+          ctx.moveTo(x + size, y);
+          ctx.arc(x, y, size, 0, TAU);
+        }
+      }
+      ctx.fillStyle = inkAlpha(0.32);
+      ctx.fill();
+
+      // ...and the points that landed in it, as bright as they count for.
+      ctx.fillStyle = INK;
+      const inside = radius / LENS_ZOOM + 1;
+      for (let i = 0; i < points; i++) {
+        const k = cellOf[i];
+        if (k < 0 || depth[i] <= nearest[k] - 0.07) continue;
+        const dx = screenX[i] - lens.x;
+        const dy = screenY[i] - lens.y;
+        if (Math.abs(dx) > inside || Math.abs(dy) > inside) continue;
+        ctx.globalAlpha = 0.15 + 0.85 * Math.sqrt(lit[i]);
+        ctx.beginPath();
+        ctx.arc(lens.x + dx * LENS_ZOOM, lens.y + dy * LENS_ZOOM, POINT_SIZE / 2, 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else {
+      const reach = Math.ceil(radius / LENS_ZOOM / SPACING) + 1;
+      const c0 = Math.floor(lens.x / SPACING);
+      const r0 = Math.floor(lens.y / SPACING);
+      ctx.beginPath();
+      for (let r = Math.max(0, r0 - reach); r <= Math.min(rows - 1, r0 + reach); r++) {
+        for (let c = Math.max(0, c0 - reach); c <= Math.min(cols - 1, c0 + reach); c++) {
+          const k = r * cols + c;
+          const v = value[k];
+          if (v < 0.06) continue;
+          const q = k * 4;
+          const stray = 2 * DRIFT * SPACING * rough;
+          const x = (c + 0.5) * SPACING + (quirks[q] - 0.5) * stray;
+          const y = (r + 0.5) * SPACING + (quirks[q + 1] - 0.5) * stray;
+          const id = Math.floor(quirks[q + 3] * 997);
+          const size = (SPACING / 2) * DOT_SIZE * v * (1 + (quirks[q + 2] - 0.5) * 2 * UNEVEN * rough);
+          traceDot(
+            ctx,
+            id % SHAPES,
+            (boil + id) % BOIL_FRAMES,
+            lens.x + (x - lens.x) * LENS_ZOOM,
+            lens.y + (y - lens.y) * LENS_ZOOM,
+            size * LENS_ZOOM,
+            rough,
+          );
+        }
+      }
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.beginPath();
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * TAU;
+      const r = radius + (hash(i, boil % BOIL_FRAMES, 41) - 0.5) * 1.5;
+      ctx.lineTo(lens.x + Math.cos(a) * r, lens.y + Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  }
+
+  /* Before the dots. Both of these are written straight to pixels: there are
+     too many points to draw one at a time. */
+  const shade = createSurface();
+  const solid = createPixels();
+  const cover = createPixels();
+
+  /** Draws the solid model, or the points covering it as they land on the grid. */
+  function drawModel(ctx: CanvasRenderingContext2D, mx: number, my: number, size: number) {
+    const bare = 1 - smoothstep(0, 0.2, dotted);
+    if (bare > 0) {
+      const pixel = size / MODEL_DETAIL;
+      const picture = shade({ count: points, cell: cellOf, x: screenX, y: screenY, depth, slope, lit }, pixel);
+      if (picture) {
+        const { x, y, width, height, alpha } = picture;
+        const ink = solid.start(width, height);
+        const stride = solid.stride();
+        for (let r = 0; r < height; r++) {
+          for (let c = 0; c < width; c++) {
+            const a = alpha[r * width + c];
+            if (a) ink[r * stride + c] = inkPixel(a);
+          }
+        }
+        ctx.globalAlpha = bare;
+        solid.draw(ctx, x, y, pixel);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    const strength = smoothstep(0.02, 0.2, dotted) * (1 - smoothstep(0.85, 1, dotted));
+    if (strength <= 0) return;
+    const landed = smoothstep(0.35, 0.75, dotted);
+    const x0 = Math.max(0, Math.floor(mx - size * MODEL_REACH));
+    const y0 = Math.max(0, Math.floor(my - size * MODEL_REACH));
+    const width = Math.round((Math.min(W, mx + size * MODEL_REACH) - x0) * dpr);
+    const height = Math.round((Math.min(H, my + size * MODEL_REACH) - y0) * dpr);
+    if (width <= 0 || height <= 0) return;
+    const ink = cover.start(width, height);
+    const stride = cover.stride();
+    const side = Math.max(1, Math.round(COVER_POINT_SIZE * dpr));
+    for (let i = 0; i < points; i++) {
+      const k = cellOf[i];
+      if (k < 0 || depth[i] <= nearest[k] - 0.07) continue;
+      const x = screenX[i] + (((k % cols) + 0.5) * SPACING - screenX[i]) * landed;
+      const y = screenY[i] + ((Math.floor(k / cols) + 0.5) * SPACING - screenY[i]) * landed;
+      const left = Math.round((x - x0) * dpr - side / 2);
+      const top = Math.round((y - y0) * dpr - side / 2);
+      if (left < 0 || top < 0 || left + side > width || top + side > height) continue;
+      const pixel = inkPixel(255 * (0.08 + 0.92 * Math.sqrt(lit[i])));
+      for (let r = top; r < top + side; r++) {
+        for (let c = left; c < left + side; c++) {
+          if (ink[r * stride + c] < pixel) ink[r * stride + c] = pixel; // the brightest wins
+        }
+      }
+    }
+    ctx.globalAlpha = strength;
+    cover.draw(ctx, x0, y0, 1 / dpr);
+    ctx.globalAlpha = 1;
   }
 
   /* ---- Leader line ---- */
@@ -389,6 +693,7 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
           birth.speed = 7;
         }
       }
+      if (step?.turning && !drag && !reduced) yaw.to += TURN_RATE * dt;
       for (const s of [yaw, pitch, centerX, centerY, scale, birth]) {
         if (reduced) settle(s);
         else stepSpring(s, dt);
@@ -396,7 +701,20 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
     }
     const age = born ? revealT - BIRTH : 0;
 
-    const a = yaw.v + dragYaw + Math.sin(sway * 0.42) * (active >= 0 ? SWAY_YAW_OPEN : SWAY_YAW);
+    /** Eases toward `end`, and lands on it. */
+    const ease = (v: number, end: number, rate: number) =>
+      reduced || Math.abs(end - v) < 0.004 ? end : v + (end - v) * (1 - Math.exp(-dt * rate));
+    if (reduced) dotted = goal.dotted;
+    else if (dotted < goal.dotted) dotted = Math.min(goal.dotted, dotted + dt / LAND_S);
+    else dotted = Math.max(goal.dotted, dotted - dt / LIFT_S);
+    together = ease(together, goal.together, 7);
+    wrinkled = ease(wrinkled, goal.wrinkled, 6);
+    growth = ease(growth, goal.growth, 9);
+    spotsIn = ease(spotsIn, step ? 0 : 1, step ? 14 : 5);
+    swing = ease(swing, step || active >= 0 ? SWAY_YAW_OPEN : SWAY_YAW, 7);
+    rough = reduced ? goal.rough : clamp(rough + Math.sign(goal.rough - rough) * dt * 1.8);
+
+    const a = yaw.v + dragYaw + Math.sin(sway * 0.42) * swing;
     const b = pitch.v + dragPitch + Math.sin(sway * 0.31) * SWAY_PITCH;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
@@ -406,37 +724,75 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
     const mx = W * centerX.v;
     const my = H * centerY.v - size * 0.06;
     const n = cols * rows;
+    updateLens(dt, mx, my, size, reduced);
+    const lensRadius = lens.open * clamp(size * 0.34, 70, 130);
 
     // 1. Read the brain onto the grid: the front-most points over each dot.
     target.fill(0);
     if (born) {
       const brain = getBrain();
-      if (cellOf.length !== brain.count) {
-        cellOf = new Int32Array(brain.count);
-        depth = new Float32Array(brain.count);
-        lit = new Float32Array(brain.count);
+      const most = pieceCount(brain);
+      if (cellOf.length !== most) {
+        cellOf = new Int32Array(most).fill(-1);
+        depth = new Float32Array(most);
+        lit = new Float32Array(most);
+        screenX = new Float32Array(most);
+        screenY = new Float32Array(most);
+        slope = new Float32Array(most);
+        partFold = new Float32Array(most).fill(1);
       }
+      let cloud: Cloud = brain;
+      if (together < 1) {
+        pieces ??= createPieces(brain);
+        pieces.assemble(together);
+        cloud = pieces.cloud;
+      }
+      points = cloud.count;
+      const grown = wrinkled === 1 && growth === FOLD_ROUNDS && cloud === brain;
+      if (!grown && grownFor !== `${wrinkled} ${growth}`) {
+        grownFor = `${wrinkled} ${growth}`;
+        foldsAt(brain, wrinkled, growth, partFold);
+      }
+      const fold = grown ? brain.fold : partFold;
+      const keepScreen = lens.shows === 'squares' || dotted < 1;
       nearest.fill(-9);
       sum.fill(0);
       hits.fill(0);
-      for (let i = 0; i < brain.count; i++) {
+      for (let i = 0; i < cloud.count; i++) {
         cellOf[i] = -1;
-        const nz1 = -sa * brain.nx[i] + ca * brain.nz[i];
-        const nz = sb * brain.ny[i] + cb * nz1;
+        const nz1 = -sa * cloud.nx[i] + ca * cloud.nz[i];
+        const nz = sb * cloud.ny[i] + cb * nz1;
         if (nz < 0.03) continue; // facing away
-        const z1 = -sa * brain.x[i] + ca * brain.z[i];
-        const c = Math.floor((mx + size * (ca * brain.x[i] + sa * brain.z[i])) / SPACING);
-        const r = Math.floor((my - size * (cb * brain.y[i] - sb * z1)) / SPACING);
+        let px = cloud.x[i];
+        let py = cloud.y[i];
+        let pz = cloud.z[i];
+        if (!grown && i < brain.cortex) {
+          const lift = foldLift(cloud.fold[i], fold[i]);
+          px += cloud.nx[i] * lift;
+          py += cloud.ny[i] * lift;
+          pz += cloud.nz[i] * lift;
+        }
+        const z1 = -sa * px + ca * pz;
+        const sx = mx + size * (ca * px + sa * pz);
+        const sy = my - size * (cb * py - sb * z1);
+        const c = Math.floor(sx / SPACING);
+        const r = Math.floor(sy / SPACING);
         if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
         const k = r * cols + c;
-        const z = sb * brain.y[i] + cb * z1;
+        const z = sb * py + cb * z1;
+        if (keepScreen) {
+          screenX[i] = sx;
+          screenY[i] = sy;
+          slope[i] = Math.sqrt(1 - Math.min(1, nz * nz)) / nz / size;
+        }
         cellOf[i] = k;
         depth[i] = z;
         if (z > nearest[k]) nearest[k] = z;
-        const l = LIGHT[0] * (ca * brain.nx[i] + sa * brain.nz[i]) + LIGHT[1] * (cb * brain.ny[i] - sb * nz1) + LIGHT[2] * nz;
-        lit[i] = (0.24 + 0.76 * Math.max(0, l)) * (0.45 + 0.55 * Math.min(1, nz * 2.2)) * (1 - FOLD_DEPTH * (1 - brain.fold[i]));
+        const l = LIGHT[0] * (ca * cloud.nx[i] + sa * cloud.nz[i]) + LIGHT[1] * (cb * cloud.ny[i] - sb * nz1) + LIGHT[2] * nz;
+        lit[i] = (0.24 + 0.76 * Math.max(0, l)) * (0.45 + 0.55 * Math.min(1, nz * 2.2)) * (1 - FOLD_DEPTH * (1 - fold[i]));
       }
-      for (let i = 0; i < brain.count; i++) {
+      // The solid model has no dots to work out.
+      for (let i = 0; i < cloud.count && dotted > 0; i++) {
         const k = cellOf[i];
         if (k >= 0 && depth[i] > nearest[k] - 0.07) {
           sum[k] += lit[i];
@@ -470,7 +826,7 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
       const [px, py] = spotPosition(p, a, b);
       node.x = mx + size * px;
       node.y = my - size * py;
-      node.vis = born ? spotVisibility(p, a, b) * smoothstep(0.65, 1, age - i * 0.09) : 0;
+      node.vis = born ? spotVisibility(p, a, b) * smoothstep(0.65, 1, age - i * 0.09) * spotsIn : 0;
       // With a hobby open, icons wait for the spin, so none flash as they pass the pointer.
       const opened = active < 0 ? i === hovered : (i === hovered || i === active) && Math.abs(yaw.to - yaw.v) < 1.2;
       node.grow += ((opened ? 1 : 0) - node.grow) * (reduced ? 1 : Math.min(1, dt * 11));
@@ -541,18 +897,28 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
     ctx.clearRect(0, 0, W, H);
     const follow = reduced ? 1 : 1 - Math.exp(-dt * (born ? 20 : 45));
     const loose = reduced ? 0 : clamp((Math.abs(yaw.speed) - 0.5) / 7) * SPACING * 0.9;
-    const stray = 2 * (DRIFT * SPACING + loose);
+    const stray = 2 * (DRIFT * SPACING * rough + loose);
+    const sized = smoothstep(0.5, 0.9, dotted); // dots grow as the points land
     for (let k = 0; k < n; k++) {
       value[k] += (target[k] - value[k]) * follow;
       const v = value[k];
-      if (v < 0.06) continue;
+      if (v < 0.06 || sized === 0) continue;
+      if (lensRadius > 1) {
+        const dx = ((k % cols) + 0.5) * SPACING - lens.x;
+        const dy = (Math.floor(k / cols) + 0.5) * SPACING - lens.y;
+        if (Math.hypot(dx, dy) < lensRadius + SPACING * 0.7) continue;
+      }
       const q = k * 4;
       const x = ((k % cols) + 0.5) * SPACING + (quirks[q] - 0.5) * stray;
       const y = (Math.floor(k / cols) + 0.5) * SPACING + (quirks[q + 1] - 0.5) * stray;
-      const box = SPACING * DOT_SIZE * v * (1 + (quirks[q + 2] - 0.5) * 2 * UNEVEN) * SHAPE_PAD;
+      const box = SPACING * DOT_SIZE * v * sized * (1 + (quirks[q + 2] - 0.5) * 2 * UNEVEN * rough) * SHAPE_PAD;
       const id = Math.floor(quirks[q + 3] * 997);
-      ctx.drawImage(shapes, (id % SHAPES) * tile, ((boil + id) % BOIL_FRAMES) * tile, tile, tile, x - box / 2, y - box / 2, box, box);
+      // Dots turn between perfect and hand-drawn a few at a time.
+      const row = rough === 1 || quirks[q + 3] < rough ? (boil + id) % BOIL_FRAMES : BOIL_FRAMES;
+      ctx.drawImage(shapes, (id % SHAPES) * tile, row * tile, tile, tile, x - box / 2, y - box / 2, box, box);
     }
+    if (dotted < 1 && points > 0) drawModel(ctx, mx, my, size);
+    if (lensRadius > 1) drawLens(ctx, lensRadius);
     if (leaderPoints.length > 1) {
       const jitter = (i: number) => (hash(i, boil % BOIL_FRAMES, 21) - 0.5) * 1.5;
       ctx.beginPath();
@@ -571,7 +937,12 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
     drag = { x: e.clientX, y: e.clientY, yaw: dragYaw, pitch: dragPitch, moved: false };
     canvas.setPointerCapture(e.pointerId);
   };
+  const onLeave = () => {
+    pointer = null;
+  };
   const onMove = (e: PointerEvent) => {
+    const page = canvas.getBoundingClientRect();
+    pointer = { x: e.clientX - page.left, y: e.clientY - page.top };
     if (!drag) return;
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
@@ -589,11 +960,25 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onUp);
+  canvas.addEventListener('pointerleave', onLeave);
 
   return {
     resize,
     reveal,
     open,
+    explain,
+    setLook(look) {
+      goal.dotted = LOOK_AT[look];
+    },
+    setTogether(next) {
+      goal.together = next;
+    },
+    setGrowth(rounds) {
+      goal.growth = rounds;
+    },
+    setHandDrawn(handDrawn) {
+      goal.rough = handDrawn ? 1 : 0;
+    },
     setRunning(next) {
       if (next === running) return;
       running = next;
@@ -623,6 +1008,7 @@ export function createBrainScene({ canvas, label, buttons, spots, reducedMotion,
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointercancel', onUp);
+      canvas.removeEventListener('pointerleave', onLeave);
     },
   };
 }

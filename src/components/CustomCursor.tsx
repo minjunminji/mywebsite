@@ -7,6 +7,9 @@ import {
   stepSpringDt,
   wrapScaleForTarget,
   type Spring,
+  isInside,
+  sliderHandle,
+  type Box,
 } from './cursorMath';
 
 /*
@@ -129,11 +132,29 @@ const INK_FADE_MS = 90;
 /** Containers whose white media need the blue ink. */
 const PAPER_INK_SELECTOR = '[data-cursor-ink="paper"]';
 
-/** Clickable things the cursor wraps (the site's text labels, plus the
- *  explainer's range sliders). */
+/** A slider's handle (.ex-range in globals.css), the space around it when
+ *  wrapped, and how near the pointer has to be to wrap it, all in px. */
+const HANDLE_SIZE = 12;
+const HANDLE_PAD = 5;
+const HANDLE_SLACK = 6;
+
+/** Clickable things the cursor wraps (the site's text labels, plus the handles
+ *  of range sliders). */
 const TARGET_SELECTOR = 'a, button, [role="button"], input[type="range"]';
 /** Marker on clickable non-text controls (icon buttons) that must NOT wrap. */
 const SKIP_SELECTOR = '[data-cursor-skip]';
+
+const isSlider = (el: Element | null): el is HTMLInputElement => el instanceof HTMLInputElement && el.type === 'range';
+
+/** The part of a target the cursor wraps: all of it, or just a slider's handle. */
+function wrapBox(target: Element): Box {
+  const rect = target.getBoundingClientRect();
+  if (!isSlider(target)) return rect;
+  // A range input without these uses 0 and 100.
+  const min = target.min === '' ? 0 : Number(target.min);
+  const max = target.max === '' ? 100 : Number(target.max);
+  return sliderHandle(rect, min, max, target.valueAsNumber, HANDLE_SIZE);
+}
 
 /** Resolve the clickable target under the pointer. Native disabled controls,
  * aria-disabled controls, and anchors without href must keep the free cursor:
@@ -151,6 +172,12 @@ function clickableTargetFrom(node: EventTarget | null): Element | null {
     return null;
   }
   return target;
+}
+
+/** The target to wrap with the pointer at `x`, `y`: a slider only counts near its handle. */
+function wrapTargetFrom(node: EventTarget | null, x: number, y: number): Element | null {
+  const target = clickableTargetFrom(node);
+  return isSlider(target) && !isInside(wrapBox(target), x, y, HANDLE_SLACK) ? null : target;
 }
 
 /** Only activate on devices with a real hovering, fine pointer (mouse/trackpad).
@@ -427,9 +454,11 @@ export default function CustomCursor() {
     let hasPointer = false;
     // True while a pointer button is held down (drives the press squish).
     let pressed = false;
-    // A range slider being dragged. It stays wrapped while held even if the
-    // pointer drifts off its rect, since the drag still belongs to it.
+    // A range slider being dragged. Its handle stays wrapped while held even if
+    // the pointer drifts off it, since the drag still belongs to it.
     let heldEl: Element | null = null;
+    // Where the wrapped slider handle was last frame, so the wrap moves with it.
+    let handleX: number | null = null;
     // Pointer velocity (px/ms) from the last two moves, for the iframe probe.
     let velX = 0;
     let velY = 0;
@@ -507,16 +536,15 @@ export default function CustomCursor() {
       frameDt = lastFrame === null ? SPRING_FRAME_MS : now - lastFrame;
       lastFrame = now;
 
-      let rect: DOMRect | null = null;
+      let rect: Box | null = null;
       if (mode === 'pinned') {
         const target = activeEl;
         const connected = target?.isConnected ?? false;
         const inert = target ? target.closest('[inert]') !== null : false;
-        rect = target && connected && !inert ? target.getBoundingClientRect() : null;
+        rect = target && connected && !inert ? wrapBox(target) : null;
         const pointerInside =
           rect !== null &&
-          ((pointerX >= rect.left && pointerX <= rect.right && pointerY >= rect.top && pointerY <= rect.bottom) ||
-            target === heldEl);
+          (isInside(rect, pointerX, pointerY, isSlider(target) ? HANDLE_SLACK : 0) || target === heldEl);
         const releaseTarget = shouldReleasePinnedTarget({
           connected,
           inert,
@@ -549,6 +577,7 @@ export default function CustomCursor() {
         settle(sminScale, scale);
       }
 
+      if (mode !== 'pinned') handleX = null;
       if (mode === 'free') {
         // Plain snappy dot.
         relStart = null;
@@ -560,6 +589,12 @@ export default function CustomCursor() {
       } else if (mode === 'pinned') {
         // Engage: spring in slowly toward the wrapped box (snap under reduced motion).
         relStart = null;
+        // The spring is too slow to keep up with a dragged handle, so carry the
+        // wrap along with it.
+        if (isSlider(activeEl)) {
+          if (handleX !== null) cx.value += tCX - handleX;
+          handleX = tCX;
+        }
         settle(cx, tCX);
         settle(cy, tCY);
         settle(w, tW);
@@ -717,11 +752,13 @@ export default function CustomCursor() {
 
     // Wrap `target`, reading its optional data-cursor-pad override.
     const pinTo = (target: Element) => {
+      if (target !== activeEl) handleX = null;
       activeEl = target;
       const padAttr = target.getAttribute('data-cursor-pad');
       const parsedPad = padAttr === null ? NaN : parseFloat(padAttr);
-      padOverridden = Number.isFinite(parsedPad);
-      activePad = padOverridden ? parsedPad : HOVER_PAD;
+      const slider = isSlider(target);
+      padOverridden = Number.isFinite(parsedPad) || slider;
+      activePad = Number.isFinite(parsedPad) ? parsedPad : slider ? HANDLE_PAD : HOVER_PAD;
       mode = 'pinned';
     };
 
@@ -783,7 +820,7 @@ export default function CustomCursor() {
       // Match the browser's real hit target on every move. The old cursor kept
       // its wrap for 15–30px after leaving a control, which advertised a click
       // that the browser would send elsewhere. A slider being dragged keeps it.
-      const target = heldEl ?? clickableTargetFrom(e.target);
+      const target = heldEl ?? wrapTargetFrom(e.target, pointerX, pointerY);
       if (target) {
         pinTo(target);
       } else if (mode === 'pinned') {
@@ -806,7 +843,7 @@ export default function CustomCursor() {
         return;
       }
       if (heldEl) return;
-      const target = clickableTargetFrom(e.target);
+      const target = wrapTargetFrom(e.target, e.clientX, e.clientY);
       if (target) {
         pinTo(target);
         wake();
@@ -844,7 +881,9 @@ export default function CustomCursor() {
       if (isTouch(e)) return;
       pressed = true;
       const target = clickableTargetFrom(e.target);
-      heldEl = target instanceof HTMLInputElement && target.type === 'range' ? target : null;
+      heldEl = isSlider(target) ? target : null;
+      // Pressing anywhere on the track brings the handle to the pointer.
+      if (heldEl) pinTo(heldEl);
       wake();
     };
     const onPointerUp = () => {

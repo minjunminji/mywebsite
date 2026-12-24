@@ -6,6 +6,8 @@ import {
   stepSpringDt,
   wrapScaleForTarget,
   type Spring,
+  isInside,
+  sliderHandle,
 } from './cursorMath';
 
 describe('stepSpring', () => {
@@ -104,5 +106,32 @@ describe('wrapScaleForTarget', () => {
   it('floors at minScale for tiny or degenerate rects', () => {
     expect(wrapScaleForTarget(4, 4, 48, 0.25)).toBe(0.25);
     expect(wrapScaleForTarget(0, 0, 48, 0.25)).toBe(0.25);
+  });
+});
+
+describe('sliderHandle', () => {
+  const track = { left: 100, top: 50, width: 212, height: 30 };
+
+  it('stays within the track at both ends', () => {
+    expect(sliderHandle(track, 0, 14, 0, 12).left).toBe(100);
+    expect(sliderHandle(track, 0, 14, 14, 12).left).toBe(300);
+  });
+
+  it('is centred on the track, partway along for a value in between', () => {
+    expect(sliderHandle(track, 0, 14, 7, 12)).toEqual({ left: 200, top: 59, width: 12, height: 12 });
+  });
+
+  it('copes with a slider that has nowhere to go', () => {
+    expect(sliderHandle(track, 3, 3, 3, 12).left).toBe(100);
+  });
+});
+
+describe('isInside', () => {
+  const box = { left: 10, top: 10, width: 12, height: 12 };
+
+  it('reaches a little past the box when given slack', () => {
+    expect(isInside(box, 25, 16)).toBe(false);
+    expect(isInside(box, 25, 16, 6)).toBe(true);
+    expect(isInside(box, 60, 16, 6)).toBe(false);
   });
 });

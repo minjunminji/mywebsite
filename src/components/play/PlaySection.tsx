@@ -6,7 +6,10 @@ import ProjectVideo from '@/components/story/ProjectVideo';
 import { HOBBIES, type Hobby, type HobbyVideo } from '@/components/story/storyData';
 import { STORY_NAV_ID } from '@/components/story/StoryNav';
 import { INK, INK_SOFT } from '@/theme';
+import { FOLD_ROUNDS, clamp } from './brain';
 import { createBrainScene, type BrainScene } from './brainScene';
+import BrainExplainer from './BrainExplainer';
+import { DRAG_TO, EXPLAIN_LINK, EXPLAIN_STEPS, dragOnReaching } from './explain';
 import { LAYOUTS, RULE_LEAD } from './layouts';
 import SketchFrame from './SketchFrame';
 import { SPOTS } from './spots';
@@ -17,8 +20,9 @@ import { SPOTS } from './spots';
  * The brain bursts in on every arrival. Hovering a spot opens its icon and
  * draws a line to its name; clicking spins the brain round to it, moves it
  * aside, and the same line becomes the rule under the hobby's title. Each hobby
- * is laid out its own way (layouts.ts). The brain itself is brainScene.ts; this
- * holds the words, photos and input.
+ * is laid out its own way (layouts.ts). A link in the corner takes the brain
+ * apart to show how it works (explain.ts). The brain itself is brainScene.ts;
+ * this holds the words, photos and input.
  */
 
 const FONT = 'var(--font-alte-haas-grotesk), Arial, sans-serif';
@@ -35,6 +39,12 @@ const RULE_MIN = 170;
 /** The words wait for the brain to have mostly turned. */
 const RISE_START_MS = 380;
 const RISE_STEP_MS = 80;
+/** The link to how it works waits for the brain to have arrived. */
+const LINK_DELAY_MS = 1900;
+/** How long the dots stay perfect circles before they turn hand-drawn. */
+const PERFECT_MS = 1500;
+/** Scrolling this many px does the same as dragging all the way. */
+const SCROLL_FULL_PX = 1500;
 
 /** Media fills the column, but is never taller than `maxHeight` vh. */
 const mediaWidth = ({ width, height }: { width: number; height: number }, maxHeight: number) =>
@@ -73,6 +83,40 @@ export default function PlaySection({ shown, active }: Props) {
   // Outlives `open`, so the words stay put while they fade out. Each opening
   // gets its own number, so the same hobby rises in again when it's reopened.
   const [panel, setPanel] = useState<{ hobby: Hobby; opening: number } | null>(null);
+
+  // The step of the explanation that's showing, if any.
+  const [step, setStep] = useState<number | null>(null);
+  // What's dragged in the first two steps: how far the pieces have come
+  // together, and how many rounds the folds have grown for.
+  const [together, setTogether] = useState(1);
+  const [growth, setGrowth] = useState(FOLD_ROUNDS);
+  // Whether the points have landed on the grid, in the step about that.
+  const [landed, setLanded] = useState(false);
+  const [handDrawn, setHandDrawn] = useState(true);
+  const [arrived, setArrived] = useState(false);
+  const linkRef = useRef<HTMLButtonElement>(null);
+  /** Set on closing the explanation, to focus the link once it's back. */
+  const refocusLink = useRef(false);
+
+  const goToStep = (next: number) => {
+    if (next === step) return;
+    setStep(next);
+    // Starting out takes the brain to pieces.
+    setTogether(dragOnReaching('blob', next, step === null ? 0 : together));
+    setGrowth(dragOnReaching('folds', next, growth));
+    setLanded(step !== null && next < step); // still landed when coming back to it
+    // Perfect circles until the step about them. With no motion to show the
+    // change, that step starts on the hand-drawn ones.
+    const last = EXPLAIN_STEPS[next].key === 'wobble';
+    setHandDrawn(last && window.matchMedia(REDUCED_MOTION_QUERY).matches);
+  };
+  const stopExplaining = () => {
+    setStep(null);
+    setTogether(1);
+    setGrowth(FOLD_ROUNDS);
+    setHandDrawn(true);
+    refocusLink.current = true;
+  };
 
   const show = (index: number) => {
     if (index === open) return;
@@ -118,7 +162,14 @@ export default function PlaySection({ shown, active }: Props) {
     if (!shown) return;
     setOpen(null);
     setPanel(null);
+    setStep(null);
+    setTogether(1);
+    setGrowth(FOLD_ROUNDS);
+    setHandDrawn(true);
+    setArrived(false);
     sceneRef.current?.reveal();
+    const id = window.setTimeout(() => setArrived(true), LINK_DELAY_MS);
+    return () => window.clearTimeout(id);
   }, [shown]);
 
   // Rest while something covers the page. It keeps moving as the stop fades out.
@@ -129,6 +180,32 @@ export default function PlaySection({ shown, active }: Props) {
   useEffect(() => {
     sceneRef.current?.open(open);
   }, [open]);
+
+  useEffect(() => {
+    sceneRef.current?.explain(step === null ? null : EXPLAIN_STEPS[step].view);
+    if (step === null && refocusLink.current) linkRef.current?.focus({ preventScroll: true });
+    refocusLink.current = false;
+  }, [step]);
+  const view = step === null ? null : EXPLAIN_STEPS[step].view;
+  const look = !view || (view.look === 'points' && landed) ? 'dots' : view.look;
+  useEffect(() => {
+    sceneRef.current?.setLook(look);
+  }, [look]);
+  useEffect(() => {
+    sceneRef.current?.setTogether(together);
+  }, [together]);
+  useEffect(() => {
+    sceneRef.current?.setGrowth(growth);
+  }, [growth]);
+  useEffect(() => {
+    sceneRef.current?.setHandDrawn(handDrawn);
+  }, [handDrawn]);
+
+  useEffect(() => {
+    if (step === null || EXPLAIN_STEPS[step].key !== 'wobble') return undefined;
+    const id = window.setTimeout(() => setHandDrawn(true), PERFECT_MS);
+    return () => window.clearTimeout(id);
+  }, [step]);
 
   // Tell the scene where the title's rule goes, and to keep off the nav, which
   // the bigger brains reach behind.
@@ -178,6 +255,19 @@ export default function PlaySection({ shown, active }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, [active, open]);
 
+  useEffect(() => {
+    if (!active || step === null) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'Escape') return stopExplaining();
+      if (e.target instanceof HTMLInputElement) return; // its arrows grow the folds
+      const next = step + (e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0);
+      if (EXPLAIN_STEPS[next]) goToStep(next);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   // Fetch the photos and posters while the brain is still arriving. The videos
   // start buffering then too, from the hidden elements below.
   useEffect(() => {
@@ -188,12 +278,28 @@ export default function PlaySection({ shown, active }: Props) {
     }
   }, [shown]);
 
+  /** Sets what's dragged in the step that's showing. */
+  const drag = (change: (value: number) => number) => {
+    const key = step === null ? undefined : EXPLAIN_STEPS[step].key;
+    if (key === 'blob') setTogether(change);
+    if (key === 'folds') setGrowth(change);
+  };
+
   const isOpen = open !== null;
+  const explaining = step !== null;
+  const canGoBack = isOpen || explaining;
+  const linkShown = arrived && !canGoBack;
 
   return (
     <section
       ref={sectionRef}
       aria-label="play"
+      onWheel={(e) => {
+        const full = step === null ? undefined : DRAG_TO[EXPLAIN_STEPS[step].key]?.full;
+        if (!full) return;
+        const by = (e.deltaY * (e.deltaMode === 1 ? 16 : 1) * full) / SCROLL_FULL_PX;
+        drag((value) => clamp(value + by, 0, full));
+      }}
       style={{ position: 'absolute', inset: 0, overflow: 'hidden', fontFamily: FONT, color: INK }}
     >
       <canvas
@@ -278,9 +384,39 @@ export default function PlaySection({ shown, active }: Props) {
 
       {shown ? VIDEOS.map(({ src }) => <video key={src} src={src} preload="auto" muted aria-hidden hidden />) : null}
 
+      <BrainExplainer
+        step={step}
+        landed={landed}
+        onLand={setLanded}
+        dragged={{ blob: together, folds: growth }}
+        onStep={goToStep}
+        onDrag={(value) => drag(() => value)}
+        onDone={stopExplaining}
+      />
+
+      <button
+        ref={linkRef}
+        type="button"
+        className="inline-trigger"
+        onClick={() => goToStep(0)}
+        style={{
+          position: 'absolute',
+          left: '1.8rem',
+          bottom: '1.7rem',
+          fontSize: '1rem',
+          lineHeight: 1,
+          opacity: linkShown ? 1 : 0,
+          visibility: linkShown ? 'visible' : 'hidden',
+          transition: `opacity 260ms ease, visibility 0s ${linkShown ? 0 : 260}ms, text-decoration-color 160ms ease`,
+          zIndex: 2,
+        }}
+      >
+        {EXPLAIN_LINK}
+      </button>
+
       <button
         type="button"
-        onClick={goBack}
+        onClick={explaining ? stopExplaining : goBack}
         data-cursor-pad="-2"
         aria-label="back to the brain"
         style={{
@@ -295,9 +431,9 @@ export default function PlaySection({ shown, active }: Props) {
           fontSize: '1rem',
           lineHeight: 1,
           cursor: 'pointer',
-          opacity: isOpen ? 1 : 0,
-          visibility: isOpen ? 'visible' : 'hidden',
-          transition: `opacity 200ms ease, visibility 0s ${isOpen ? 0 : 200}ms`,
+          opacity: canGoBack ? 1 : 0,
+          visibility: canGoBack ? 'visible' : 'hidden',
+          transition: `opacity 200ms ease, visibility 0s ${canGoBack ? 0 : 200}ms`,
           zIndex: 2,
         }}
       >

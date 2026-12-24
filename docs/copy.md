@@ -427,6 +427,33 @@ caption: me at the wave to earth concert in vancouver
 
   
 
+###  how does the brain work?
+
+  
+
+<!-- src/components/play/explain.ts, BrainExplainer.tsx -->
+
+  
+
+1. first of all, there's no 3d model here, it's all just math. every one of these squashed spheres is one formula, and another formula melts the big ones together wherever they touch. drag to put it together!
+
+  
+
+2. the wrinkles are probably the most important part, since without them it's kind of just a potato. every point on the surface starts as a random number. then it tries to match its close neighbours and be different from the ones a bit further out. do that 14 times and you get brain folds. drag to grow them!
+
+  
+
+3. now you have to get it onto the page. cover the whole brain in 125,000 tiny points, then split the page into little squares, and every point on the front of the brain lands in whichever square it's over. points facing the light are bright, and points down in a wrinkle are dark. the brighter a square is on average, the bigger its dot. the squares never move, only the points behind them do.
+
+  
+
+4. the last thing is the dots themselves. perfect circles looked way too clean, so every dot is a little bit off, and they get redrawn 8 times a second. that's what gets you the hand-drawn look.
+
+  
+
+controls: points / dots, next →, done, source on github →
+  
+
 ##  tldr overlay
 
   
