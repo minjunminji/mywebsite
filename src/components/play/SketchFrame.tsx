@@ -18,17 +18,19 @@ const RADIUS = 10;
 const PAD = 6;
 
 type Props = {
+  active: boolean;
   /** The media's own size, for its shape. */
   width: number;
   height: number;
   children: ReactNode;
 };
 
-export default function SketchFrame({ width, height, children }: Props) {
+export default function SketchFrame({ active, width, height, children }: Props) {
   const clipRef = useRef<HTMLDivElement>(null);
   const lineRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
+    if (!active) return;
     const clip = clipRef.current;
     const canvas = lineRef.current;
     const ctx = canvas?.getContext('2d');
@@ -67,7 +69,7 @@ export default function SketchFrame({ width, height, children }: Props) {
       window.clearInterval(boil);
       ro.disconnect();
     };
-  }, []);
+  }, [active]);
 
   return (
     <div style={{ position: 'relative' }}>

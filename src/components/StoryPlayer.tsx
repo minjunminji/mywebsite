@@ -92,19 +92,10 @@ export default function StoryPlayer() {
   // Either end of the move has no drawing, so the frame fades away.
   const hideDrawing = isSelfDrawnStop(player.target) || isSelfDrawnStop(player.currentStop);
 
-  // Build the play stop's brain in small slices once the intro is over, so its
-  // entrance never waits for it.
+  // PlaySection takes over with shorter delays as soon as navigation starts.
   useEffect(() => {
-    if (!introDone) return undefined;
-    let stop = () => {};
-    const timer = window.setTimeout(() => {
-      stop = warmBrain();
-    }, 1500);
-    return () => {
-      window.clearTimeout(timer);
-      stop();
-    };
-  }, [introDone]);
+    if (introDone && !goingToPlay) return warmBrain();
+  }, [introDone, goingToPlay]);
 
   const cornerVisible = introDone && player.position !== 0;
   // Collapsing (going home), hold the social icons until the nav lines have

@@ -1,10 +1,29 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MAIN, foldLift, getBrain } from './brain';
-import { createPieces, pieceCount } from './pieces';
+import { createPieces, pieceCount, preparePieces } from './pieces';
 
 describe('the pieces', () => {
   const brain = getBrain();
   const { cloud, assemble } = createPieces(brain);
+
+  it('can cancel and resume preparation without rebuilding the cloud', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.stubGlobal('window', globalThis);
+    try {
+      const preparation = preparePieces(brain);
+      preparation.warm();
+      preparation.cancel();
+      expect(vi.getTimerCount()).toBe(0);
+      preparation.warm();
+      vi.runAllTimers();
+      const ready = preparation.get();
+      expect(ready.cloud.count).toBe(pieceCount(brain));
+      expect(preparation.get()).toBe(ready);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
 
   it('start as a true squashed sphere', () => {
     assemble(0);

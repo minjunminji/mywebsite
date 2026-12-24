@@ -33,7 +33,7 @@ export type Pieces = {
 /** How many points the pieces have between them. */
 export const pieceCount = (brain: Brain) => brain.count + SIDE * 2;
 
-export function createPieces(brain: Brain): Pieces {
+function* buildPieces(brain: Brain): Generator<void, Pieces> {
   const count = pieceCount(brain);
   const array = () => new Float32Array(count);
   const cloud: Cloud = {
@@ -54,6 +54,7 @@ export function createPieces(brain: Brain): Pieces {
   const melted = new Float32Array(half * 6); // the brain without its folds
   const from = HEMISPHERE_CENTER.map((v, i) => (v - MAIN.at[i]) / MAIN.reach[i]);
   for (let i = 0; i < half; i++) {
+    if (i % 512 === 0) yield;
     const d = spread(i, half).map((v, k) => v / MAIN.reach[k]);
     const a = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
     const b = from[0] * d[0] + from[1] * d[1] + from[2] * d[2];
@@ -81,6 +82,7 @@ export function createPieces(brain: Brain): Pieces {
   const sin = Math.sin(TEMPORAL.tilt);
   const tilted = ([x, y, z]: Vec3): Vec3 => [x, cos * y - sin * z, sin * y + cos * z];
   for (let i = 0; i < SIDE; i++) {
+    if (i % 512 === 0) yield;
     const d = spread(i, SIDE);
     const [rx, ry, rz] = TEMPORAL.reach;
     const at = tilted([d[0] * rx, d[1] * ry, d[2] * rz]);
@@ -144,4 +146,40 @@ export function createPieces(brain: Brain): Pieces {
   }
 
   return { cloud, assemble };
+}
+
+/** The entrance gives us time to prepare the explainer off the animation path. */
+export function preparePieces(brain: Brain) {
+  const steps = buildPieces(brain);
+  let result: Pieces | undefined;
+  let timer = 0;
+  function advance(budget: number) {
+    const until = performance.now() + budget;
+    while (!result) {
+      const step = steps.next();
+      if (step.done) result = step.value;
+      if (performance.now() >= until) break;
+    }
+  }
+  function slice() {
+    advance(2);
+    if (!result) timer = window.setTimeout(slice, 16);
+  }
+  return {
+    warm() {
+      if (!result && !timer) timer = window.setTimeout(slice, 0);
+    },
+    get() {
+      if (!result) advance(Infinity);
+      return result!;
+    },
+    cancel() {
+      window.clearTimeout(timer);
+      timer = 0;
+    },
+  };
+}
+
+export function createPieces(brain: Brain): Pieces {
+  return preparePieces(brain).get();
 }
